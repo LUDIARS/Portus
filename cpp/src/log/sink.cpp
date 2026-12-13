@@ -6,9 +6,10 @@
 
 #ifdef _WIN32
 #include <share.h>
+#endif
+
 #include "augur/contract_runtime.hpp" /* augur-inject:import:53706b6e */
 #include "utf8_path.contract.hpp" /* augur-inject:contract-predicate:76e58816 */
-#endif
 
 namespace portus {
 
