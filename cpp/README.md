@@ -25,6 +25,7 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | ヘッダ | 中身 | TypeScript 版 |
 |---|---|---|
 | `portus/http.hpp` | 表駆動ルータ、HTTP/1.1 サーバ、ミドルウェア、ボディ上限 | `http` |
+| `portus/tls.hpp` | TLS の待ち受け (HTTPS / wss のサーバ側) | (Node の `https`) |
 | `portus/ws.hpp` | WebSocket サーバ / クライアント (RFC 6455) | `ws` |
 | `portus/push.hpp` | Web Push 送信 (VAPID + aes128gcm) | `push` |
 | `portus/aws.hpp` | SigV4 署名、S3 PutObject、認証情報チェーン | `aws` |
@@ -117,6 +118,29 @@ loop.run();
 | キー | `__proto__` `constructor` `prototype` は取り込まない (応答を受ける JS 側の保護) |
 
 `allowed_hosts` と WebSocket の `allowed_origins` は既定では空 (検査なし) で、TypeScript 版と同じ動きになる。**ブラウザのある PC で動かすローカルサービスでは両方を設定する。** 設定しないと、悪意のあるページから `127.0.0.1` のサービスを呼べる (DNS リバインディング / Cross-Site WebSocket Hijacking)。
+
+## HTTPS (TLS の待ち受け)
+
+`HttpServerOptions::tls` に証明書チェーンと秘密鍵 (PEM の文字列) から作った `TlsServerContext` を渡すと、受けた接続をすべて TLS で包む。
+平文の要求は受けない。`websocket_upgrade` を設定していれば WebSocket も wss になる。
+
+```cpp
+#include "portus/tls.hpp"
+
+HttpServerOptions options;
+//PEM はファイルに置かず、環境変数などから注入する運用を想定して文字列で受け取る。読めない・鍵が対でないときは std::invalid_argument
+options.tls = TlsServerContext::from_pem(certificate_chain_pem, private_key_pem);
+HttpServer https(loop, std::move(options));
+https.listen(8443, "0.0.0.0");
+```
+
+| 項目 | 既定 |
+|---|---|
+| プロトコル | TLS 1.2 以上。再交渉なし、セッションキャッシュなし |
+| ハンドシェイク | `request_timeout_ms` の内に終えなければ閉じる。TLS として壊れた入力は閉じる |
+| 入出力 | OpenSSL のメモリ BIO を通す。ソケットの読み書き・送信待ちの上限・読み止めは平文のときと同じ |
+| 閉じ方 | `Connection: close` などで閉じるときは close_notify を送ってから閉じる |
+| PEM の上限 | 256 KiB、チェーンの証明書は 16 枚まで |
 
 ## WebSocket
 

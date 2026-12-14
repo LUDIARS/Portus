@@ -147,6 +147,14 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 			conn->remote = peer;
 			conn->deadline = Clock::now() + std::chrono::milliseconds(options.request_timeout_ms);
 			conn->tcp = std::make_shared<TcpConn>(loop, fd, kNoBufferLimit);
+			if (options.tls) {
+				try {
+					conn->tcp->enable_tls(options.tls);
+				} catch (const std::exception& ex) {
+					log.warn("tls session failed", Json::object({ { "error", Json(ex.what()) } }));
+					continue;	//conn と一緒に TcpConn が fd を閉じる
+				}
+			}
 
 			std::weak_ptr<Impl> weak = shared_from_this();
 			const std::uint64_t id = conn->id;
@@ -517,7 +525,7 @@ int HttpServer::listen(int port, const std::string& host) {
 		const int interval = shortest / 4 < 20 ? 20 : (shortest / 4 > 500 ? 500 : shortest / 4);
 		impl->sweep_timer = impl->loop.set_timer(interval, [impl] { impl->sweep(); }, true);
 	});
-	impl->log.info("http server listening", Json::object({ { "host", Json(host) }, { "port", Json(l.port) }, { "routes", Json(impl->current_router()->list().size()) } }));
+	impl->log.info("http server listening", Json::object({ { "host", Json(host) }, { "port", Json(l.port) }, { "tls", Json(impl->options.tls != nullptr) }, { "routes", Json(impl->current_router()->list().size()) } }));
 	return l.port;
 }
 
