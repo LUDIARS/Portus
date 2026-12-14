@@ -341,6 +341,7 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		ctx->route = match->def;
 		ctx->params = std::move(match->params);
 		ctx->query = std::move(match->query);
+		ctx->raw_query = std::move(match->raw_query);
 		if (has_body_method(ctx->method)) ctx->body = std::move(body);
 		ctx->log = log.child("req", Json::object({ { "reqId", Json(ctx->req_id) } }));
 

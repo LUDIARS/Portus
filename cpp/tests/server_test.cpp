@@ -162,6 +162,7 @@ TEST(server_rejects, "サーバ: 危険な要求を拒否する (Host / chunked 
 		{ "GET", "/ok", [](RequestContext&) -> Reply { return "ok"; } },
 		{ "POST", "/user/{id:number}", [](RequestContext& ctx) -> Reply { return Json::object({ { "id", ctx.query.at("id") } }); } },
 		{ "GET", "/split", [](RequestContext& ctx) -> Reply { return text("x", 200, { { "x-echo", ctx.query.at("v").as_string() } }); } },
+		{ "GET", "/raw", [](RequestContext& ctx) -> Reply { return text("[" + ctx.raw_query + "]"); } },
 	};
 	Fixture f(std::move(options));
 	const auto status_of = [&](const std::string& request) { return testing::raw_exchange(f.port, request).substr(0, 12); };
@@ -185,6 +186,12 @@ TEST(server_rejects, "サーバ: 危険な要求を拒否する (Host / chunked 
 	const std::string split = testing::raw_exchange(f.port, "GET /split?v=a%0d%0aSet-Cookie:%20x=1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
 	CHECK_EQ(split.substr(0, 12), "HTTP/1.1 500");
 	CHECK_EQ(split.find("Set-Cookie"), std::string::npos);
+
+	//ハンドラは生のクエリ文字列 (デコード前) を受け取れる
+	const std::string raw_q = testing::raw_exchange(f.port, "GET /raw?a=1&a=2&b=%E3%81%82 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+	CHECK(raw_q.find("[a=1&a=2&b=%E3%81%82]") != std::string::npos);
+	const std::string no_q = testing::raw_exchange(f.port, "GET /raw HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+	CHECK(no_q.find("[]") != std::string::npos);
 }
 
 TEST(server_slow_client, "サーバ: 要求を送り切らない接続は時間で切る") {
