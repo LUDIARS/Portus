@@ -42,6 +42,18 @@ TEST(router_query, "ルータ: 末尾スラッシュとクエリを扱える") {
 	CHECK_EQ(m->query.at("a").as_string(), "1");
 	CHECK_EQ(m->query.at("b").as_string(), "あ");
 	CHECK_EQ(m->query.at("c").as_string(), "x y");
+	CHECK_EQ(m->raw_query, "a=1&b=%E3%81%82&c=x+y");
+}
+
+TEST(router_raw_query, "ルータ: 生のクエリ文字列をデコードせずに渡し、合流 (後勝ち・パス変数優先) は変えない") {
+	const auto m = make_router().match("GET", "/user/42?id=1&a=x&a=y&e=%zz");
+	CHECK(m.has_value());
+	CHECK_EQ(m->raw_query, "id=1&a=x&a=y&e=%zz");
+	CHECK_EQ(m->query.at("id").as_number(), 42.0);
+	CHECK_EQ(m->query.at("a").as_string(), "y");
+
+	CHECK_EQ(make_router().match("GET", "/user/42")->raw_query, "");
+	CHECK_EQ(make_router().match("GET", "/user/42?")->raw_query, "");
 }
 
 TEST(router_no_fallback, "ルータ: 表に無いパス・メソッドは一致しない (親ルートへフォールバックしない)") {

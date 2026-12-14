@@ -117,7 +117,8 @@ std::optional<RouteMatch> Router::match(std::string_view method, std::string_vie
 
 		RouteMatch m;
 		m.def = route.def;
-		m.query = q == std::string_view::npos ? Json::object() : parse_query_string(url.substr(q + 1));
+		if (q != std::string_view::npos) m.raw_query = std::string(url.substr(q + 1));
+		m.query = q == std::string_view::npos ? Json::object() : parse_query_string(m.raw_query);
 		for (const Json::Member& p : params.members()) m.query.set(p.first, p.second);
 		m.params = std::move(params);
 		return m;

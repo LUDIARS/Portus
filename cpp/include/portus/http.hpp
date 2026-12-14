@@ -75,6 +75,7 @@ struct RequestContext {
 	std::shared_ptr<const RouteDef> route;
 	Json params = Json::object();	//パス変数だけ
 	Json query = Json::object();	//クエリ + ボディ (JSON オブジェクト / フォーム) + パス変数。同じキーはパス変数が勝つ
+	std::string raw_query;			//生のクエリ文字列 (? より後、デコード前)。? が無ければ空。同じキーの扱いを自分で決めたいハンドラ向け
 	std::string body;				//生のボディ (POST / PUT / PATCH / DELETE 以外は空)
 	Json state = Json::object();	//ミドルウェア間の受け渡し
 	Logger log;
@@ -84,6 +85,7 @@ struct RouteMatch {
 	std::shared_ptr<const RouteDef> def;
 	Json params;
 	Json query;
+	std::string raw_query;	//? より後 (デコード前)。? が無ければ空
 };
 
 //クエリ文字列をオブジェクトにする (__proto__ などのキーは捨てる)
