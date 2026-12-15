@@ -15,6 +15,7 @@
 #include "portus/http_websocket.hpp"
 #include "portus/json.hpp"
 #include "portus/log.hpp"
+#include "portus/tls.hpp"
 
 namespace portus {
 
@@ -140,6 +141,10 @@ struct HttpServerOptions {
 
 	//設定した場合、HTTP と WebSocket に max_connections を共用する。
 	std::optional<WebSocketUpgradeOptions> websocket_upgrade;
+
+	//設定した場合、受けた接続をすべて TLS で包む (HTTPS。websocket_upgrade も wss になる)。平文の要求は受けない
+	//  ハンドシェイクも request_timeout_ms の内に終える必要がある
+	std::shared_ptr<const TlsServerContext> tls;
 };
 
 //HTTP/1.1 サーバ。入出力はイベントループ、ハンドラはワーカースレッドで動く

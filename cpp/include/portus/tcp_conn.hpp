@@ -9,6 +9,8 @@
 
 namespace portus {
 
+class TlsServerContext;
+
 //接続済みソケット 1 本の非ブロッキング入出力。全メソッドはループスレッドから呼ぶ
 //  送信待ちが max_buffered を超えたら (遅い相手にメモリを取られないよう) 切断する
 class TcpConn : public std::enable_shared_from_this<TcpConn> {
@@ -26,6 +28,11 @@ public:
 	void set_on_drain(CloseFn fn);	//溜まっていた送信待ちを送り切ったとき (write の中では呼ばない)
 	void set_max_buffered(std::size_t max_buffered);	//プロトコル切り替え後の送信待ち上限
 
+	//start の前に呼ぶ。以後の入出力は TLS (サーバ側) で包まれ、on_data には復号した平文が届く
+	//  ハンドシェイクの失敗・TLS として壊れた入力は close する
+	void enable_tls(const std::shared_ptr<const TlsServerContext>& context);
+	bool tls() const { return tls_ != nullptr; }
+
 	void start();
 	void write(const std::string& data);
 	void pause_read(bool paused);
@@ -33,13 +40,22 @@ public:
 	void close();	//すぐ閉じる
 
 	bool closed() const { return fd_ == kInvalidSocket; }
-	std::size_t buffered() const { return out_.size() - out_pos_; }
+	std::size_t buffered() const;	//まだ相手へ渡していない量 (TLS なら暗号化前の平文を含む)
 	std::uint64_t sent_bytes() const { return sent_; }	//これまでに OS へ渡した量。送信が進んでいるかを見る
 
 private:
+	struct Tls;
+
 	void handle_io(unsigned events);
 	void flush();
 	void update_interest();
+	std::size_t wire_buffered() const { return out_.size() - out_pos_; }
+	void deliver(const char* data, std::size_t len);
+	//TLS: ハンドシェイクを進め、平文の送信待ちを暗号化する。read なら読めるだけ復号して on_data へ渡す
+	//  (write / end からは read = false。on_data の中から呼ばれても入れ子で渡さない)。false なら閉じた
+	bool tls_advance(bool read);
+	void tls_take_output();
+	void tls_resume_later();
 
 	EventLoop& loop_;
 	socket_t fd_;
@@ -54,6 +70,7 @@ private:
 	bool ending_ = false;
 	bool write_shut_ = false;
 	bool peer_eof_ = false;
+	std::unique_ptr<Tls> tls_;
 };
 
 }

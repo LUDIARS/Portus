@@ -20,6 +20,7 @@ add_library(portus STATIC
 	src/core/event_loop.cpp
 	src/core/thread_pool.cpp
 	src/core/tcp_conn.cpp
+	src/core/tls.cpp
 	src/core/util.cpp
 	src/core/url.cpp
 	src/core/json.cpp
@@ -96,6 +97,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/log_test.cpp
 		tests/http_test.cpp
 		tests/server_test.cpp
+		tests/tls_test.cpp
 		tests/ws_test.cpp
 		tests/http_websocket_test.cpp
 		tests/redis_test.cpp
