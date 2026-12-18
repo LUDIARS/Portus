@@ -8,6 +8,19 @@
 
 using namespace portus;
 
+namespace {
+//UTF-8 の std::string とパスを相互に変える。C++20 以降は path::u8string() が std::u8string を返し、
+//std::filesystem::u8path は非推奨なので、char8_t の列を経由する (バイト列は同じ)。
+std::filesystem::path utf8_path(const std::string& text) {
+	return std::filesystem::path(std::u8string(text.begin(), text.end()));
+}
+
+std::string utf8_string(const std::filesystem::path& path) {
+	const std::u8string text = path.u8string();
+	return std::string(text.begin(), text.end());
+}
+}  //namespace
+
 TEST(log_redact, "ログ: 秘匿キーをマスクし、深さを制限する") {
 	const Json obj = Json::object({
 		{ "query", Json::object({ { "session", "s" }, { "token", "t" }, { "id", 1 } }) },
@@ -72,9 +85,9 @@ TEST(log_levels_child, "ログ: レベルで絞り、child がスコープと固
 
 TEST(log_file_async, "ログ: 専用スレッド経由で日別ファイルへ JSON Lines を書く") {
 	//日本語を含むパスでも書ける (Windows で ANSI コードページに落とすと別の名前になるか開けない)
-	const std::filesystem::path dir = std::filesystem::temp_directory_path() / std::filesystem::u8path("portus-log-ログ-" + uuidv4());
+	const std::filesystem::path dir = std::filesystem::temp_directory_path() / utf8_path("portus-log-ログ-" + uuidv4());
 	{
-		auto file = std::make_shared<DailyFileSink>(dir.u8string(), "サービス");	//DailyFileSink のパスは UTF-8
+		auto file = std::make_shared<DailyFileSink>(utf8_string(dir), "サービス");	//DailyFileSink のパスは UTF-8
 		auto async = std::make_shared<AsyncSink>(SinkList{ file });
 		Logger log("svc", LogLevel::Info, { async });
 		for (int i = 0; i < 500; ++i) log.info("line", Json::object({ { "i", i } }));
@@ -82,7 +95,7 @@ TEST(log_file_async, "ログ: 専用スレッド経由で日別ファイルへ J
 
 		int lines = 0;
 		for (const auto& entry : std::filesystem::directory_iterator(dir)) {
-			CHECK(entry.path().filename().u8string().rfind("サービス-", 0) == 0);
+			CHECK(utf8_string(entry.path().filename()).rfind("サービス-", 0) == 0);
 			std::ifstream in(entry.path());
 			std::string line;
 			while (std::getline(in, line)) {
@@ -102,7 +115,7 @@ TEST(log_unwritable_dir, "ログ: 書けないディレクトリでも落ちな�
 	std::ofstream(blocker, std::ios::binary) << "x";
 	const std::filesystem::path dir = blocker / "x";
 	{
-		DailyFileSink sink(dir.u8string(), "svc");
+		DailyFileSink sink(utf8_string(dir), "svc");
 		LogRecord rec;
 		rec.time = "2026-01-02T03:04:05.678Z";
 		sink.write(rec);

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(portus VERSION 0.1.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -10,6 +10,10 @@ option(PORTUS_BUILD_EXAMPLES "Build the example server" ON)
 
 # ビルド時には取得せず、セットアップ済みのパッケージを使う。
 find_package(Lorica 0.1 CONFIG REQUIRED)
+# MSVC 19.52 以降は /std:c++latest ではなく ISO の /std:c++23 を使う (古い Lorica パッケージにはこの macro が無い)。
+if(COMMAND lorica_use_iso_cxx23)
+	lorica_use_iso_cxx23()
+endif()
 find_package(OpenSSL 3.0 REQUIRED)
 find_package(Threads REQUIRED)
 
