@@ -69,7 +69,8 @@
         "_CRT_SECURE_NO_WARNINGS"
       ],
       "packages": [
-        "odeum-openssl-3"
+        "odeum-openssl-3",
+        "lorica"
       ]
     },
     {
@@ -933,6 +934,25 @@
       "packages": [
         "odeum-openssl-3"
       ]
+    },
+    {
+      "file": "cpp/src/net/cancel_wait.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/net"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/ws/client_handshake.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/ws"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/tests/ws_client_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
     }
   ]
 }

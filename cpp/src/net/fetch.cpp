@@ -1,7 +1,10 @@
 #include "portus/net.hpp"
 
+#include <lorica/checked_size.hpp>
+
 #include <chrono>
 
+#include "cancel_wait.hpp"
 #include "channel.hpp"
 #include "portus/url.hpp"
 #include "portus/util.hpp"
@@ -90,7 +93,9 @@ void read_chunked(Reader& r, std::size_t limit, std::string& out) {
 			while (!r.read_line().empty()) {}	//トレーラは捨てる
 			return;
 		}
-		if (out.size() + size > limit) throw FetchError("response too large");
+		//chunk の長さは相手が決める。和の桁あふれ (32 ビットの size_t) も上限超過として扱う
+		const auto total = lorica::checked_add(out.size(), size);
+		if (!total || *total > limit) throw FetchError("response too large");
 		r.read_exact(size, out);
 		if (!r.read_line().empty()) throw FetchError("invalid chunk");
 	}
@@ -122,9 +127,11 @@ FetchResponse fetch(const std::string& url_text, const FetchRequest& request) {
 	if (!parse_url(url_text, url) || (url.scheme != "http" && url.scheme != "https")) throw std::invalid_argument("invalid url");
 	if (!url.userinfo.empty()) throw std::invalid_argument("url must not contain credentials");
 	const std::string bytes = build_request(url, request);
+	const std::atomic<bool>* cancel = request.cancel.get();	//request が呼び出しの間ずっと持つので、生のポインタで渡してよい
+	throw_if_cancelled(cancel);	//既に取り消されていれば繋がない
 
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(request.timeout_ms);
-	Channel channel(url.host, url.port, url.scheme == "https", request.ca_file, deadline);
+	Channel channel(url.host, url.port, url.scheme == "https", request.ca_file, deadline, cancel);
 	channel.write_all(bytes);
 
 	Reader reader{ channel, std::string() };
@@ -165,6 +172,7 @@ Json fetch_json(const std::string& url_text, const JsonRequest& request) {
 	FetchRequest req;
 	req.timeout_ms = request.timeout_ms;
 	req.ca_file = request.ca_file;
+	req.cancel = request.cancel;
 	req.headers.emplace_back("Accept", "application/json");
 	for (const auto& kv : request.headers) req.headers.push_back(kv);
 	if (request.body) {

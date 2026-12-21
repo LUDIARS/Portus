@@ -5,6 +5,7 @@
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 
+#include "cancel_wait.hpp"
 #include "portus/net.hpp"
 
 namespace portus {
@@ -53,14 +54,11 @@ std::string tls_error(const char* what) {
 
 }
 
-Channel::Channel(const std::string& host, int port, bool tls, const std::string& ca_file, Deadline deadline) : deadline_(deadline) {
+Channel::Channel(const std::string& host, int port, bool tls, const std::string& ca_file, Deadline deadline, const std::atomic<bool>* cancel)
+	: deadline_(deadline), cancel_(cancel) {
 	const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
 	if (left <= 0) throw FetchError("timeout");
-	try {
-		fd_ = connect_tcp(host, port, static_cast<int>(left));
-	} catch (const std::exception& ex) {
-		throw FetchError(ex.what());
-	}
+	fd_ = connect_until(host, port, deadline, cancel);	//失敗は FetchError、取り消しは FetchCancelled
 	if (!tls) return;
 
 	try {
@@ -108,13 +106,13 @@ Channel::~Channel() {
 }
 
 void Channel::wait(unsigned interest) {
-	const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline_ - std::chrono::steady_clock::now()).count();
-	if (left <= 0 || wait_socket(fd_, interest, static_cast<int>(left)) == 0) throw FetchError("timeout");
+	wait_socket_until(fd_, interest, deadline_, cancel_);
 }
 
 void Channel::write_all(const std::string& data) {
 	std::size_t sent = 0;
 	while (sent < data.size()) {
+		throw_if_cancelled(cancel_);	//送信が詰まらずに進む間も印を見る
 		if (ssl_) {
 			ERR_clear_error();
 			const int n = SSL_write(static_cast<SSL*>(ssl_), data.data() + sent, static_cast<int>(data.size() - sent));
@@ -140,6 +138,7 @@ void Channel::write_all(const std::string& data) {
 
 std::size_t Channel::read(char* buf, std::size_t len) {
 	for (;;) {
+		throw_if_cancelled(cancel_);	//相手が途切れずに送り続ける間も印を見る (待ちに入らないと wait では気付けない)
 		if (ssl_) {
 			ERR_clear_error();
 			const int n = SSL_read(static_cast<SSL*>(ssl_), buf, static_cast<int>(len));

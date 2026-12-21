@@ -119,6 +119,35 @@ TEST(ws_frame_reject, "WebSocket: マスク無しフレーム・上限超過・R
 	CHECK_EQ(close_code(FrameParser(true, 1024), header), 1009);
 }
 
+TEST(ws_frame_next_before_error, "WebSocket: 1 フレームずつ取り出すと、不正なフレームの前に揃ったフレームを先に受け取れる") {
+	const std::string bytes = encode_frame(Opcode::Text, std::string(16, 'a'), false) + encode_frame(Opcode::Text, std::string(17, 'b'), false);
+
+	FrameParser parser(false, 16);
+	parser.append(bytes);
+	Frame frame;
+	CHECK(parser.next(frame));
+	CHECK(frame.opcode == Opcode::Text);
+	CHECK_EQ(frame.payload, std::string(16, 'a'));
+	int code = 0;
+	try {
+		parser.next(frame);
+	} catch (const ProtocolError& ex) {
+		code = ex.close_code;
+	}
+	CHECK_EQ(code, 1009);
+
+	//分けて足しても同じ。揃うまでは false
+	FrameParser split(false, 1024);
+	const std::string one = encode_frame(Opcode::Binary, "xyz", false);
+	split.append(std::string_view(one).substr(0, 2));
+	CHECK(!split.next(frame));
+	split.append(std::string_view(one).substr(2));
+	CHECK(split.next(frame));
+	CHECK(frame.opcode == Opcode::Binary);
+	CHECK_EQ(frame.payload, std::string("xyz"));
+	CHECK(!split.next(frame));
+}
+
 TEST(ws_echo, "WebSocket: サーバとクライアントでテキストの echo と ping/pong、正常終了ができる") {
 	EchoServer s;
 	std::promise<void> opened;

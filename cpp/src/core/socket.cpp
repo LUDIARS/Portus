@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "platform.hpp"
+#include "socket_wait.hpp"
 
 namespace portus {
 
@@ -220,21 +221,41 @@ socket_t start_connect(const SockAddr& addr, bool* in_progress) {
 	return kInvalidSocket;
 }
 
-unsigned wait_socket(socket_t fd, unsigned interest, int timeout_ms) {
+//poll がシグナルで早く戻ったか (失敗ではなく、待ち直せばよい)
+static bool last_error_interrupted() {
+#ifdef _WIN32
+	return last_error() == WSAEINTR;
+#else
+	return errno == EINTR;
+#endif
+}
+
+SocketWaitResult wait_socket_status(socket_t fd, unsigned interest, int timeout_ms) {
 	pollfd_t p;
 	std::memset(&p, 0, sizeof(p));
 	p.fd = static_cast<native_t>(fd);
 	if (interest & kRead) p.events |= POLLIN;
 	if (interest & kWrite) p.events |= POLLOUT;
 
+	SocketWaitResult result;
 	const int n = poll_sockets(&p, 1, timeout_ms);
-	if (n <= 0) return 0;
+	if (n < 0) {
+		result.status = last_error_interrupted() ? SocketWaitStatus::Idle : SocketWaitStatus::Failed;
+		return result;
+	}
+	if (n == 0) return result;
 
 	unsigned out = 0;
 	if (p.revents & POLLIN) out |= kRead;
 	if (p.revents & POLLOUT) out |= kWrite;
 	if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) out |= kError | kRead;
-	return out;
+	result.events = out;
+	if (out != 0) result.status = SocketWaitStatus::Ready;
+	return result;
+}
+
+unsigned wait_socket(socket_t fd, unsigned interest, int timeout_ms) {
+	return wait_socket_status(fd, interest, timeout_ms).events;	//期限切れも poll の失敗も 0 (従来どおり)
 }
 
 socket_t connect_tcp(const std::string& host, int port, int timeout_ms) {

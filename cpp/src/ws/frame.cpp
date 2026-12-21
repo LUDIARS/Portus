@@ -42,12 +42,17 @@ std::string encode_frame(Opcode opcode, std::string_view payload, bool mask, boo
 	return out;
 }
 
-std::vector<Frame> FrameParser::push(std::string_view chunk) {
+void FrameParser::append(std::string_view chunk) {
+	//取り出し済みの分を詰めてから足す。残るのは揃っていないフレーム 1 つ分だけ
 	if (pos_ > 0) {
 		buffer_.erase(0, pos_);
 		pos_ = 0;
 	}
 	buffer_.append(chunk);
+}
+
+std::vector<Frame> FrameParser::push(std::string_view chunk) {
+	append(chunk);
 
 	std::vector<Frame> frames;
 	Frame frame;

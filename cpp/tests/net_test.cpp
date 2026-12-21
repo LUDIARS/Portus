@@ -1,6 +1,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 
 #include <openssl/bio.h>
 #include <openssl/evp.h>
@@ -13,6 +14,9 @@
 #include "portus/net.hpp"
 #include "portus/socket.hpp"
 #include "test.hpp"
+
+#include "../src/core/socket_wait.hpp"
+#include "../src/net/cancel_wait.hpp"
 
 using namespace portus;
 
@@ -290,3 +294,175 @@ TEST(fetch_tls, "fetch: https は証明書の連鎖とホスト名を検証す�
 	missing.ca_file = "/no/such/ca.pem";
 	CHECK(error_of("https://localhost:" + port + "/", missing).find("cannot load CA") != std::string::npos);
 }
+
+namespace {
+
+//delay_ms 後に別のスレッドから印を立てる。破棄で合流する
+struct CancelLater {
+	std::shared_ptr<std::atomic<bool>> flag = std::make_shared<std::atomic<bool>>(false);
+	std::thread thread;
+
+	explicit CancelLater(int delay_ms) {
+		std::shared_ptr<std::atomic<bool>> f = flag;
+		thread = std::thread([f, delay_ms] {
+			std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
+			f->store(true);
+		});
+	}
+	~CancelLater() { thread.join(); }
+};
+
+//fetch の失敗の種類と、戻るまでの時間
+struct Attempt {
+	bool cancelled = false;	//FetchCancelled で戻った
+	std::string error;
+	long long ms = 0;
+};
+
+Attempt attempt(const std::string& url, const FetchRequest& req) {
+	Attempt a;
+	const auto started = std::chrono::steady_clock::now();
+	try {
+		fetch(url, req);
+	} catch (const FetchCancelled& ex) {
+		a.cancelled = true;
+		a.error = ex.what();
+	} catch (const FetchError& ex) {
+		a.error = ex.what();
+	}
+	a.ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+	return a;
+}
+
+}
+
+TEST(fetch_cancel_waiting_head, "fetch: 応答の頭を待つ間に印が立てば、期限を待たずに FetchCancelled で戻る") {
+	CannedServer s("", false);	//受け付けて何も返さない
+	CancelLater later(150);
+	FetchRequest req;
+	req.timeout_ms = 10000;
+	req.cancel = later.flag;
+	const Attempt a = attempt(s.url(), req);
+	CHECK(a.cancelled);
+	CHECK_EQ(a.error, "cancelled");
+	CHECK(a.ms >= 100 && a.ms < 2000);
+}
+
+TEST(fetch_cancel_reading_body, "fetch: 本文の途中で止まった応答も、印で打ち切れる") {
+	CannedServer s("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npartial", false);
+	CancelLater later(150);
+	FetchRequest req;
+	req.timeout_ms = 10000;
+	req.cancel = later.flag;
+	const Attempt a = attempt(s.url(), req);
+	CHECK(a.cancelled);
+	CHECK(a.ms < 2000);
+}
+
+TEST(fetch_cancel_tls_handshake, "fetch: TLS ハンドシェイクの待ちも、印で打ち切れる") {
+	CannedServer s("", false);	//TLS を話さない相手。ClientHello への返事が来ない
+	CancelLater later(150);
+	FetchRequest req;
+	req.timeout_ms = 10000;
+	req.cancel = later.flag;
+	const Attempt a = attempt("https://127.0.0.1:" + std::to_string(s.listener.port) + "/x", req);
+	CHECK(a.cancelled);
+	CHECK(a.ms < 2000);
+}
+
+TEST(fetch_cancel_before_start, "fetch: 始める前に印が立っていれば繋ぎに行かない (fetch_json も同じ印を渡す)") {
+	const Listener l = listen_tcp("127.0.0.1", 0);
+	close_socket(l.fd);	//誰も待っていないポート。繋ぎに行けば "cannot connect" になる
+	const std::string url = "http://127.0.0.1:" + std::to_string(l.port) + "/";
+	const auto flag = std::make_shared<std::atomic<bool>>(true);
+
+	FetchRequest req;
+	req.cancel = flag;
+	const Attempt a = attempt(url, req);
+	CHECK(a.cancelled);
+	CHECK_EQ(a.error, "cancelled");
+
+	JsonRequest json_req;
+	json_req.cancel = flag;
+	bool json_cancelled = false;
+	try {
+		fetch_json(url, json_req);
+	} catch (const FetchCancelled&) {
+		json_cancelled = true;
+	}
+	CHECK(json_cancelled);
+
+	//引数の誤りは取り消しより先に知らせる (FetchCancelled が出れば、テストの枠が失敗として数える)
+	bool invalid = false;
+	try {
+		fetch("ftp://example.com/", req);
+	} catch (const std::invalid_argument&) {
+		invalid = true;
+	}
+	CHECK(invalid);
+}
+
+TEST(fetch_cancel_unset_keeps_behavior, "fetch: 印が立たなければ、ふつうに受け取り、timeout_ms でも従来どおり打ち切る") {
+	const auto flag = std::make_shared<std::atomic<bool>>(false);
+	{
+		CannedServer s("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+		FetchRequest req;
+		req.cancel = flag;
+		CHECK_EQ(fetch(s.url(), req).body, "ok");
+	}
+	{
+		CannedServer s("", false);
+		FetchRequest req;
+		req.timeout_ms = 200;
+		req.cancel = flag;
+		const Attempt a = attempt(s.url(), req);
+		CHECK(!a.cancelled);
+		CHECK_EQ(a.error, "timeout");
+		CHECK(a.ms >= 150 && a.ms < 2000);
+	}
+}
+
+TEST(fetch_cancel_shared_flag, "fetch: 1 つの印で、進行中の複数の呼び出しをまとめて打ち切る (停止時の dispose)") {
+	CannedServer first("", false);
+	CannedServer second("", false);
+	const auto flag = std::make_shared<std::atomic<bool>>(false);
+	FetchRequest req;
+	req.timeout_ms = 10000;
+	req.cancel = flag;
+
+	std::atomic<int> cancelled{0};
+	std::thread a([&] {
+		if (attempt(first.url(), req).cancelled) ++cancelled;
+	});
+	std::thread b([&] {
+		if (attempt(second.url(), req).cancelled) ++cancelled;
+	});
+	std::this_thread::sleep_for(std::chrono::milliseconds(150));
+	flag->store(true);
+	a.join();
+	b.join();
+	CHECK_EQ(cancelled.load(), 2);
+}
+
+#ifdef _WIN32
+//WSAPoll は有効なソケットを 1 つも渡されないと失敗する (WSAEINVAL)。POSIX の poll は負の fd を無視して期限まで待つだけで、
+//  失敗を作れないので Windows だけで確かめる。poll の失敗を「区切りが尽きた」と読むと、期限 (3 秒) まで空回りしてから戻る
+TEST(fetch_wait_poll_failure, "fetch の待ち: poll 自体が失敗したら待ち直さず、期限を待たずに戻る (印の有無とも)") {
+	CHECK(wait_socket_status(kInvalidSocket, kRead, 3000).status != SocketWaitStatus::Idle);
+
+	const auto flag = std::make_shared<std::atomic<bool>>(false);
+	const std::atomic<bool>* const cancels[] = { nullptr, flag.get() };
+	for (const std::atomic<bool>* cancel : cancels) {
+		const auto started = std::chrono::steady_clock::now();
+		std::string error;
+		try {
+			wait_socket_until(kInvalidSocket, kRead, started + std::chrono::seconds(3), cancel);
+		} catch (const FetchError& ex) {
+			error = ex.what();
+		}
+		const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+		CHECK(ms < 1000);
+		CHECK(error.empty() || error == "timeout");	//poll の失敗は従来どおり timeout として知らせる
+	}
+}
+#endif

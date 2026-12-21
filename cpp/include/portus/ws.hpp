@@ -39,10 +39,16 @@ class FrameParser {
 public:
 	//expect_masked: サーバ側は true (クライアントは必ずマスクする)、クライアント側は false
 	FrameParser(bool expect_masked, std::size_t max_payload) : expect_masked_(expect_masked), max_payload_(max_payload) {}
+
+	//chunk を足し、揃ったフレームをまとめて返す。途中に不正なフレームがあると、その前に揃ったフレームも返さずに ProtocolError
 	std::vector<Frame> push(std::string_view chunk);
 
+	//1 フレームずつ取り出す形。append で足し、next が false を返すまで取り出す。
+	//  不正なフレームに当たった next だけが ProtocolError を投げるので、その前のフレームは先に受け取れる (Node の ws と同じ順序)
+	void append(std::string_view chunk);
+	bool next(Frame& out);	//揃ったフレームがあれば out に入れて true。足りなければ false
+
 private:
-	bool next(Frame& out);
 
 	bool expect_masked_;
 	std::size_t max_payload_;
@@ -123,8 +129,34 @@ private:
 	std::shared_ptr<Impl> impl_;
 };
 
+constexpr int kDefaultConnectTimeoutMs = 10000;
+constexpr std::size_t kMaxClientHandshakeBytes = 16 * 1024;	//クライアントが送る要求・受ける応答のヘッダ部の上限
+
+//connect_websocket の設定
+struct WebSocketClientOptions {
+	std::size_t max_payload = kDefaultMaxPayload;	//受信メッセージの上限。1 以上。超過は 1009 で切断
+	int connect_timeout_ms = kDefaultConnectTimeoutMs;	//接続の開始からハンドシェイクの完了まで。1 以上
+
+	//Sec-WebSocket-Protocol で提示するサブプロトコル (この順に ", " で連ねて送る)。空なら送らない。
+	//  各要素は RFC 6455 の token (英数と !#$%&'*+-.^_`|~ の 1 文字以上)、重複 (大文字小文字を区別せずに比べる) は不可。
+	//  提示したときは、応答がその中の 1 つを選んで返さなければ接続失敗 (応答に無い・提示に無い・複数ある)。
+	//  WHATWG の WebSocket (Node の undici) と同じ。何も提示しなければ、応答に見出しが無いときだけ接続する
+	std::vector<std::string> protocols;
+
+	//ハンドシェイクの要求に足すヘッダ。名前は token、値に CR / LF などの制御文字を含めない。
+	//  Host・Connection・Upgrade・Content-Length・Transfer-Encoding・Sec-WebSocket-* は接続処理が決めるので指定できない
+	HeaderList headers;
+};
+
 //ws:// へ接続する。戻り値はすぐ返り、接続できたら on_open、できなければ on_error と on_close(1006) が呼ばれる
 //コールバックは戻り値に対して (ループスレッドで、または run 開始前に) 設定する
+//  max_payload は 1 以上 (0 は std::invalid_argument)
 std::shared_ptr<WebSocket> connect_websocket(EventLoop& loop, const std::string& url, std::size_t max_payload = kDefaultMaxPayload);
+
+//設定付きで ws:// へ接続する。URL・設定が不正なら std::invalid_argument (接続は始めない)。
+//  要求のヘッダ部が kMaxClientHandshakeBytes を超える設定も std::invalid_argument
+//  既定の設定は WebSocketClientOptions{} と型を書いて渡す。connect_websocket(loop, url, {}) は上の max_payload 版に
+//  解決されて max_payload = 0 になり、std::invalid_argument になる
+std::shared_ptr<WebSocket> connect_websocket(EventLoop& loop, const std::string& url, const WebSocketClientOptions& options);
 
 }

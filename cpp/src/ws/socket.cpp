@@ -70,9 +70,12 @@ struct WebSocket::Impl {
 		});
 	}
 
+	//1 フレームずつ解析して渡す。同じ読み込みの後ろに不正・上限超過のフレームがあっても、前の完全なメッセージは先に on_message へ届く
 	void on_data(std::string_view chunk) {
 		try {
-			for (const Frame& frame : parser.push(chunk)) {
+			parser.append(chunk);
+			Frame frame;
+			while (parser.next(frame)) {
 				if (state.load() == WebSocket::CLOSED) return;
 				on_frame(frame);
 			}

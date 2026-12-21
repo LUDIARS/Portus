@@ -49,11 +49,13 @@ add_library(portus STATIC
 	src/ws/handshake.cpp
 	src/ws/socket.cpp
 	src/ws/server.cpp
+	src/ws/client_handshake.cpp
 	src/ws/client.cpp
 	src/redis/resp.cpp
 	src/redis/client.cpp
 	src/mqtt/packet.cpp
 	src/mqtt/client.cpp
+	src/net/cancel_wait.cpp
 	src/net/channel.cpp
 	src/net/fetch.cpp
 	src/push/encrypt.cpp
@@ -103,6 +105,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/server_test.cpp
 		tests/tls_test.cpp
 		tests/ws_test.cpp
+		tests/ws_client_test.cpp
 		tests/http_websocket_test.cpp
 		tests/redis_test.cpp
 		tests/mqtt_test.cpp

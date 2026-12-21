@@ -26,13 +26,13 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 |---|---|---|
 | `portus/http.hpp` | 表駆動ルータ、HTTP/1.1 サーバ、ミドルウェア、ボディ上限 | `http` |
 | `portus/tls.hpp` | TLS の待ち受け (HTTPS / wss のサーバ側) | (Node の `https`) |
-| `portus/ws.hpp` | WebSocket サーバ / クライアント (RFC 6455) | `ws` |
+| `portus/ws.hpp` | WebSocket サーバ / クライアント (RFC 6455)。クライアントは[サブプロトコル・追加ヘッダ・接続の期限](../spec/feature/net-cancel-ws-protocol.md)を指定できる | `ws` |
 | `portus/push.hpp` | Web Push 送信 (VAPID + aes128gcm) | `push` |
 | `portus/aws.hpp` | SigV4 署名、S3 PutObject、認証情報チェーン | `aws` |
 | `portus/redis.hpp` | Redis クライアント (RESP2) | `redis` |
 | `portus/mqtt.hpp` | MQTT 3.1.1 の購読用クライアント (QoS 0 / 1、keep-alive、自動再接続) | (なし。npm `mqtt` の置き換え) |
 | `portus/ai.hpp` | OpenAI / Anthropic / Gemini / Notion の薄いクライアント | `ai` |
-| `portus/net.hpp` | タイムアウト・リダイレクト禁止・証明書検証付きの HTTP(S) クライアント | `net` |
+| `portus/net.hpp` | タイムアウト・[取り消しの印](../spec/feature/net-cancel-ws-protocol.md)・リダイレクト禁止・証明書検証付きの HTTP(S) クライアント | `net` |
 | `portus/log.hpp` | 構造化ロガー (レベル / JSON / 日別ファイル / 秘匿キーのマスク) | `log` |
 | `portus/file_follow.hpp` | [ファイル追従](../spec/feature/file-follow.md)。識別子、開いた時点の長さ、改行単位の有界読み取り | なし |
 | `portus/env.hpp` `id.hpp` `json.hpp` `crypto.hpp` | `.env`、UUID v4、JSON、OpenSSL の薄い包み | `env` `id` |
@@ -171,6 +171,7 @@ client->on_open = [weak = std::weak_ptr<WebSocket>(client)] { if (auto c = weak.
 - ペイロード 1MiB 超過は 1009、マスク無し・RSV・不正な UTF-8・不正な close フレームは切断
 - 送信待ちが 16MiB を超えた接続は切る (読まない相手にメモリを取られない)
 - クライアントは `ws://` だけ。`wss://` は持たない (TLS はリバースプロキシで終端する)
+- `connect_websocket(loop, url, WebSocketClientOptions)` で `protocols` (`Sec-WebSocket-Protocol`。提示したら、応答はその中の 1 つを返さなければ接続失敗)・`headers` (CR / LF と `Host`・`Upgrade`・`Sec-WebSocket-*` などは不可)・`connect_timeout_ms` (既定 10 秒)・`max_payload` (1 以上) を渡せる。要求のヘッダ部は 16KiB まで。既定の設定は `WebSocketClientOptions{}` と書く (`{}` だけだと `max_payload` 版の 0 になり `std::invalid_argument`) ([仕様](../spec/feature/net-cancel-ws-protocol.md))
 - `connect_websocket` はホスト名の解決 (getaddrinfo) をイベントループのスレッドで行い、その間ループが止まる。接続先は IP アドレスか `localhost` にするか、起動時に呼ぶ
 
 ## MQTT
@@ -229,6 +230,7 @@ put_object("ap-northeast-1", "my-bucket", "logs/a.txt", "body");   // 認証: �
 
 - `fetch` はリダイレクトに従わない (`return_redirects` で 3xx の頭だけを受け取り、転送先は呼び出し側で確かめる)、合計時間で打ち切る、応答は 16MiB まで、https は証明書の連鎖とホスト名を検証する (`ca_file` で CA を指定可)
 - `HTTPS_PROXY` などのプロキシ設定は見ない。名前解決 (`getaddrinfo`) には個別のタイムアウトが無い
+- `FetchRequest::cancel` / `JsonRequest::cancel` (`std::shared_ptr<const std::atomic<bool>>`) を別スレッドから立てると、接続・TLS・送受信の待ちから 20ms 以内に `FetchCancelled` (`FetchError` の派生) で戻る。名前解決の最中は止められない ([仕様](../spec/feature/net-cancel-ws-protocol.md))
 - ログは `logger_from_env(scope)` (`LOG_LEVEL` / `LOG_FORMAT` / `LOG_DIR`)。書き込みは専用スレッドで行い、詰まったら溜め込まずに捨てて件数を残す
 - ライブラリ初期化時に `SIGPIPE` を無視に設定する (POSIX)。切れた相手への書き込みをエラーとして受け取るため
 
