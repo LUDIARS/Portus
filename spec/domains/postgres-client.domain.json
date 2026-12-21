@@ -1,0 +1,20 @@
+{
+  "name": "postgres-client",
+  "description": "任意ターゲット portus::postgres。libpq で portus/db.hpp の契約を実装する PostgreSQL 接続層 (呼び出し側が渡す接続方針と URL、SQLSTATE 付きの拒否、影響行数と列の記述、期限付きの接続プールと停止、SAVEPOINT と advisory lock 付きのトランザクション補助)。libpq が無ければ作らず、portus 本体は libpq に依存しない。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)cpp/src/postgres/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/include/portus/postgres(?:_transaction)?\\.hpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/postgres_[a-z_]+_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/postgres\\.md$"
+    }
+  ]
+}

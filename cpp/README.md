@@ -13,7 +13,7 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 ```
 イベントループ (1 スレッド, poll)          ワーカースレッド (既定 4)
   接続の受け入れ / 読み書き / タイマー        ハンドラ + ミドルウェア (ブロックしてよい)
-  HTTP の解析・ルーティング  ── 要求 ──▶     Redis / fetch / S3 / Push の呼び出し
+  HTTP の解析・ルーティング  ── 要求 ──▶     Redis / fetch / S3 / Push / PostgreSQL の呼び出し
   WebSocket のフレーム処理   ◀── 応答 ──
   WebSocket のコールバック                  ログ書き込みスレッド (1)
 ```
@@ -35,6 +35,8 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/net.hpp` | タイムアウト・[取り消しの印](../spec/feature/net-cancel-ws-protocol.md)・リダイレクト禁止・証明書検証付きの HTTP(S) クライアント | `net` |
 | `portus/log.hpp` | 構造化ロガー (レベル / JSON / 日別ファイル / 秘匿キーのマスク) | `log` |
 | `portus/file_follow.hpp` | [ファイル追従](../spec/feature/file-follow.md)。識別子、開いた時点の長さ、改行単位の有界読み取り | なし |
+| `portus/db.hpp` `keyset.hpp` | ドライバ非依存の DB 契約 (行・列名と型 OID・影響行数・SQLSTATE 付きの拒否) とキーセットのページ読み | なし |
+| `portus/postgres.hpp` `postgres_transaction.hpp` | [PostgreSQL 接続層](../spec/feature/postgres.md)。任意ターゲット `portus::postgres` (libpq があるときだけ作る)。方針を引数にした期限付きプールと停止、advisory lock と SAVEPOINT 付きのトランザクション。呼び出しはブロックするのでワーカースレッドから使う | なし |
 | `portus/env.hpp` `id.hpp` `json.hpp` `crypto.hpp` | `.env`、UUID v4、JSON、OpenSSL の薄い包み | `env` `id` |
 | `portus/event_loop.hpp` `thread_pool.hpp` `tcp_conn.hpp` | イベントループ、ワーカー、非ブロッキング接続 | (Node 本体) |
 
@@ -51,6 +53,8 @@ ctest --test-dir cpp/build --output-on-failure    # 外部サービス不要
 ```
 
 サービス側からは `add_subdirectory(<portus>/cpp)` して `target_link_libraries(app PRIVATE portus::portus)`。
+
+PostgreSQL 接続層 `portus::postgres` は libpq が要る任意ターゲット。`PORTUS_WITH_POSTGRES` が `AUTO` (既定) なら libpq が見つかったときだけ作り、`ON` なら必須 (見つからなければ構成を失敗させる)、`OFF` なら作らない。`portus::portus` は libpq に依存しない。Windows では `-DPostgreSQL_ROOT="C:/Program Files/PostgreSQL/<版>"` を渡す (テストの実行時に `libpq.dll` の場所を `PATH` の先頭に足す。`AUTO` で DLL が見つからなければ `PATH` を変えずに続け、`ON` なら構成を失敗させる)。テストは別の実行ファイル `portus_postgres_tests` (DB 不要)。実 DB を使う `portus_postgres_live_tests` は `-DPORTUS_POSTGRES_LIVE_TESTS=ON` のときだけ CTest に載り、接続先を実行時の `PORTUS_POSTGRES_TEST_URL` から読む。
 
 | 環境 | 状態 |
 |---|---|

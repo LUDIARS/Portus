@@ -91,6 +91,7 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 ### 4.2 依存
 
 - 外部依存は **OpenSSL (libcrypto / libssl) だけ**。OS / パッケージマネージャが配るものを使い、リポジトリに同梱も取得もしない
+- 例外は任意ターゲット `portus::postgres` の libpq (PostgreSQL の配布物)。libpq があるときだけ作り (`PORTUS_WITH_POSTGRES`)、`portus` 本体は依存しない。PostgreSQL のプロトコルと認証は自作しない ([PostgreSQL 接続層](spec/feature/postgres.md))
 - §1.2 と同じく、暗号のプリミティブは自作しない。`crypto.cpp` は OpenSSL を呼ぶだけ
 - JSON・HTTP・WebSocket・RESP の解析は自作する (プロトコルの組み立てに当たる)。テストの枠も自前で、テスト用ライブラリを足さない
 
@@ -99,7 +100,7 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 - 入出力は `poll` を使う単一スレッドのイベントループ。接続の状態はこのスレッドだけが触る (ロックを持たない)
 - HTTP のハンドラはワーカースレッドで動かし、結果をループへ戻す。ハンドラはブロックしてよい。`worker_threads = 0` でループ上の直接実行に切り替えられる
 - WebSocket のコールバックはループスレッドで呼ぶ。送信系はどのスレッドからでも呼べる (内部でループへ渡す)
-- Redis / fetch / S3 / Push は完了まで戻らない呼び出し。ワーカースレッドから使う
+- Redis / fetch / S3 / Push / PostgreSQL (`portus::postgres` の `acquire`・文・トランザクション・`close`・プールの破棄) は完了まで戻らない呼び出し。ワーカースレッドから使い、イベントループのスレッド (`worker_threads = 0` のハンドラを含む) からは呼ばない
 - ログは専用スレッドで書く
 - `epoll` / `io_uring` / IOCP などは使わない。ローカルサービスの接続数では `poll` で足り、Linux と Windows で同じコードになる
 
@@ -117,6 +118,8 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | RESP の bulk / 配列 / 入れ子 | 64MiB / 100 万 / 32 | 接続を捨てる |
 | MQTT パケット | 1MiB | 接続を捨てて再接続 |
 | JSON の入れ子 | 64 | 解析失敗 |
+| DB の結果 (行 / 列 / 値 / 列名 / 合計) | 1024 / 128 / 1MiB / 1KiB / 16MiB | 失敗 (PostgreSQL は読み途中の接続を捨てる) |
+| PostgreSQL の物理接続と接続の試行 | `PostgresPolicy::capacity` (最大 256) | 期限まで待って `DbTimeout` |
 
 ### 4.5 構成
 
@@ -129,6 +132,8 @@ cpp/
   src/log/          record (マスク) / format / sink / async_sink / logger
   src/mqtt/         packet (組み立てと解析) / client (購読用クライアント)
   src/redis/ src/net/ src/push/ src/aws/ src/ai/
+  src/paging/       DB の契約 (db) / キーセットのページ読み (keyset)
+  src/postgres/     任意ターゲット portus::postgres (libpq): policy / wire / connect / result_copy / command_outcome / connection / pool_state / connector_threads / pool / transaction
   tests/            自前の最小テスト枠 + モジュールごとのテスト
   examples/         最小のサーバ例
 ```

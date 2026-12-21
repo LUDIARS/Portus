@@ -953,6 +953,131 @@
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/tests"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/paging/db_columns.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/src/paging/db_rejected.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/postgres/command_outcome.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["libpq-18"]
+    },
+    {
+      "file": "cpp/src/postgres/connect.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["libpq-18"]
+    },
+    {
+      "file": "cpp/src/postgres/connection.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["libpq-18"]
+    },
+    {
+      "file": "cpp/src/postgres/connector_threads.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/postgres/policy.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/postgres/pool.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["libpq-18"]
+    },
+    {
+      "file": "cpp/src/postgres/pool_state.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["libpq-18"]
+    },
+    {
+      "file": "cpp/src/postgres/result_copy.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lr-8ca65b83061d", "libpq-18"]
+    },
+    {
+      "file": "cpp/src/postgres/transaction.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/postgres/wire.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "libpq-18"]
+    },
+    {
+      "file": "cpp/tests/postgres_connector_threads_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests", "cpp/src/postgres"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/postgres_live_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests", "cpp/src/postgres"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/postgres_policy_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests", "cpp/src/postgres"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["libpq-18"]
+    },
+    {
+      "file": "cpp/tests/postgres_pool_state_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests", "cpp/src/postgres"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["libpq-18"]
+    },
+    {
+      "file": "cpp/tests/postgres_pool_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests", "cpp/src/postgres"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/postgres_transaction_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests", "cpp/src/postgres"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/postgres_wire_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests", "cpp/src/postgres"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["libpq-18"]
     }
   ]
 }

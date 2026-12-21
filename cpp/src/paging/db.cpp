@@ -16,12 +16,26 @@ bool valid_db_query(const DbQuery& query) { return ::augur::invoke_observed(::au
     return true;
 }, query); /* augur-inject:contract-end:7dd8bbbf */ }
 
-std::vector<DbRow> DbConnection::query(const DbQuery& request, DbDeadline deadline) {
+namespace {
+// Reject the request before any driver entry.
+void require_valid(const DbQuery& request, DbDeadline deadline) {
     if (!valid_db_query(request)) throw std::invalid_argument("invalid DB query");
     if (deadline <= std::chrono::steady_clock::now()) throw DbTimeout("DB deadline expired");
-    DbResult result(request.max_rows);
+}
+}
+
+std::vector<DbRow> DbConnection::query(const DbQuery& request, DbDeadline deadline) {
+    require_valid(request, deadline);
+    DbResult result(request.max_rows, false);
     execute(request, deadline, result);
     return std::move(result.rows_);
+}
+
+DbCommandResult DbConnection::command(const DbQuery& request, DbDeadline deadline) {
+    require_valid(request, deadline);
+    DbResult result(request.max_rows, true);
+    execute(request, deadline, result);
+    return DbCommandResult{std::move(result.columns_), std::move(result.rows_), result.affected_rows_};
 }
 
 // Validate the entire row before allocation. Commit its byte count only after insertion succeeds.

@@ -7,6 +7,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PORTUS_BUILD_TESTS "Build the test runner" ON)
 option(PORTUS_BUILD_EXAMPLES "Build the example server" ON)
+# portus::postgres needs libpq. AUTO builds it when libpq is found, ON requires it, OFF skips it.
+set(PORTUS_WITH_POSTGRES "AUTO" CACHE STRING "Build portus::postgres (AUTO, ON or OFF)")
+set_property(CACHE PORTUS_WITH_POSTGRES PROPERTY STRINGS AUTO ON OFF)
+option(PORTUS_POSTGRES_LIVE_TESTS "Register the PostgreSQL tests that need PORTUS_POSTGRES_TEST_URL" OFF)
 
 # ビルド時には取得せず、セットアップ済みのパッケージを使う。
 find_package(Lorica 0.1 CONFIG REQUIRED)
@@ -19,6 +23,8 @@ find_package(Threads REQUIRED)
 
 add_library(portus STATIC
 	src/paging/db.cpp
+	src/paging/db_columns.cpp
+	src/paging/db_rejected.cpp
 	src/paging/keyset.cpp
 	src/core/socket.cpp
 	src/core/event_loop.cpp
@@ -86,6 +92,43 @@ else()
 	target_compile_options(portus PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# Optional PostgreSQL connection layer. The core library never requires libpq.
+set(portus_build_postgres FALSE)
+if(PORTUS_WITH_POSTGRES STREQUAL "AUTO")
+	find_package(PostgreSQL QUIET)
+	set(portus_build_postgres ${PostgreSQL_FOUND})
+elseif(PORTUS_WITH_POSTGRES)
+	# An explicit request without libpq is a configuration error, not a reason to skip the target.
+	find_package(PostgreSQL REQUIRED)
+	set(portus_build_postgres TRUE)
+endif()
+if(portus_build_postgres)
+	add_library(portus_postgres STATIC
+		src/postgres/policy.cpp
+		src/postgres/wire.cpp
+		src/postgres/connect.cpp
+		src/postgres/result_copy.cpp
+		src/postgres/command_outcome.cpp
+		src/postgres/connection.cpp
+		src/postgres/pool_state.cpp
+		src/postgres/connector_threads.cpp
+		src/postgres/pool.cpp
+		src/postgres/transaction.cpp
+	)
+	add_library(portus::postgres ALIAS portus_postgres)
+	target_compile_features(portus_postgres PRIVATE cxx_std_23)
+	target_link_libraries(portus_postgres PUBLIC portus PRIVATE PostgreSQL::PostgreSQL Lorica::boundary Threads::Threads)
+	lorica_harden_target(portus_postgres)
+	if(MSVC)
+		target_compile_options(portus_postgres PRIVATE /W4)
+	else()
+		target_compile_options(portus_postgres PRIVATE -Wall -Wextra -Wpedantic)
+	endif()
+	message(STATUS "Portus: building portus::postgres with libpq ${PostgreSQL_VERSION_STRING}")
+else()
+	message(STATUS "Portus: portus::postgres is not built (PORTUS_WITH_POSTGRES=${PORTUS_WITH_POSTGRES})")
+endif()
+
 if(PORTUS_BUILD_EXAMPLES)
 	add_executable(portus_hello examples/hello_server.cpp)
 	target_link_libraries(portus_hello PRIVATE portus)
@@ -116,4 +159,54 @@ if(PORTUS_BUILD_TESTS)
 	target_link_libraries(portus_tests PRIVATE portus)
 	lorica_harden_target(portus_tests)
 	add_test(NAME portus_tests COMMAND portus_tests)
+
+	if(TARGET portus_postgres)
+		# A separate runner keeps portus_tests free of libpq. Both share the minimal test frame.
+		add_executable(portus_postgres_tests
+			tests/main.cpp
+			tests/postgres_policy_test.cpp
+			tests/postgres_wire_test.cpp
+			tests/postgres_transaction_test.cpp
+			tests/postgres_pool_state_test.cpp
+			tests/postgres_pool_test.cpp
+			tests/postgres_connector_threads_test.cpp
+		)
+		# The live runner talks to the database named by PORTUS_POSTGRES_TEST_URL at run time.
+		add_executable(portus_postgres_live_tests
+			tests/main.cpp
+			tests/postgres_live_test.cpp
+		)
+		foreach(postgres_test IN ITEMS portus_postgres_tests portus_postgres_live_tests)
+			target_include_directories(${postgres_test} PRIVATE src/postgres)
+			target_link_libraries(${postgres_test} PRIVATE portus_postgres PostgreSQL::PostgreSQL)
+			lorica_harden_target(${postgres_test})
+			if(MSVC)
+				target_compile_options(${postgres_test} PRIVATE /W4)
+			else()
+				target_compile_options(${postgres_test} PRIVATE -Wall -Wextra -Wpedantic)
+			endif()
+		endforeach()
+		add_test(NAME portus_postgres_tests COMMAND portus_postgres_tests)
+		set(portus_postgres_ctest portus_postgres_tests)
+		if(PORTUS_POSTGRES_LIVE_TESTS)
+			add_test(NAME portus_postgres_live_tests COMMAND portus_postgres_live_tests)
+			list(APPEND portus_postgres_ctest portus_postgres_live_tests)
+		endif()
+		if(WIN32)
+			# The tests load libpq.dll at run time. ON treats a missing DLL like a missing libpq. AUTO keeps the
+			# optional target optional: a static libpq or a DLL already on PATH needs no change, so say so and go on.
+			set(portus_libpq_dll_hint "${PostgreSQL_LIBRARY_DIRS}/../bin")
+			if(PORTUS_WITH_POSTGRES STREQUAL "AUTO")
+				find_path(PORTUS_LIBPQ_DLL_DIR NAMES libpq.dll HINTS "${portus_libpq_dll_hint}")
+			else()
+				find_path(PORTUS_LIBPQ_DLL_DIR NAMES libpq.dll HINTS "${portus_libpq_dll_hint}" REQUIRED)
+			endif()
+			if(PORTUS_LIBPQ_DLL_DIR)
+				set_tests_properties(${portus_postgres_ctest} PROPERTIES
+					ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${PORTUS_LIBPQ_DLL_DIR}")
+			else()
+				message(STATUS "Portus: libpq.dll not found next to libpq; the PostgreSQL tests use PATH as it is")
+			endif()
+		endif()
+	endif()
 endif()
