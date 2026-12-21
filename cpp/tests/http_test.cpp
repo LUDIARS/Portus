@@ -109,7 +109,7 @@ TEST(request_head_parse, "HTTP: 要求ヘッダの解析と不正な形の拒否
 	CHECK(parse_request_head(ok, 1024, head, consumed) == ParseResult::Ok);
 	CHECK_EQ(head.method, "POST");
 	CHECK_EQ(head.target, "/a?b=1");
-	CHECK_EQ(head.headers.get("x-token"), "abc");
+	CHECK_EQ(head.headers.get("x-token"), "abc");	//前後の SP は取り除く
 	CHECK_EQ(consumed, ok.size() - 3);
 
 	CHECK(parse_request_head("GET / HTTP/1.1\r\nHost: x\r\n", 1024, head, consumed) == ParseResult::Incomplete);
@@ -122,6 +122,9 @@ TEST(request_head_parse, "HTTP: 要求ヘッダの解析と不正な形の拒否
 		"GET / HTTP/1.1\r\nA: 1\r\n folded\r\n\r\n",	//行の折り返し
 		"GET / HTTP/1.1\r\nNoColon\r\n\r\n",
 		"GET / HTTP/1.1\r\nA: x\x01y\r\n\r\n",
+		"GET / HTTP/1.1\r\nA: 1\n\r\nB: 2\r\n\r\n",	//値の末尾の単独の LF (LF を行の区切りと読む相手はここをヘッダの終わりと見る)
+		"GET / HTTP/1.1\r\nA: 1\r\r\nB: 2\r\n\r\n",	//値の末尾の単独の CR
+		"GET / HTTP/1.1\r\nA:\n1\r\n\r\n",			//値の先頭の単独の LF
 	};
 	for (const char* text : bad) CHECK(parse_request_head(text, 1024, head, consumed) == ParseResult::Bad);
 	CHECK(parse_request_head(std::string(2000, 'a'), 1024, head, consumed) == ParseResult::Bad);

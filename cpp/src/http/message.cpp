@@ -47,6 +47,15 @@ bool is_valid_header_value(std::string_view value) {
 
 static const std::size_t kMaxHeaders = 100;
 
+//値の前後から取り除くのは SP と HTAB だけ (RFC 9110 の OWS)。単独の CR / LF まで取り除くと、それを行の区切りとして
+//読む相手とヘッダの終わりの位置が食い違う。残しておけば is_valid_header_value が拒否する
+static std::string_view trim_ows(std::string_view s) {
+	const auto ows = [](char c) { return c == ' ' || c == '\t'; };
+	while (!s.empty() && ows(s.front())) s.remove_prefix(1);
+	while (!s.empty() && ows(s.back())) s.remove_suffix(1);
+	return s;
+}
+
 //空行までを取り出して行に分ける。first に先頭行、headers に残りを入れる
 static ParseResult split_head(std::string_view buf, std::size_t max_bytes, std::string_view& first, Headers& headers, std::size_t& consumed) {
 	const std::size_t end = buf.find("\r\n\r\n");
@@ -68,7 +77,7 @@ static ParseResult split_head(std::string_view buf, std::size_t max_bytes, std::
 		const std::size_t colon = line.find(':');
 		if (colon == std::string_view::npos) return ParseResult::Bad;
 		const std::string_view name = line.substr(0, colon);
-		const std::string_view value = trim(line.substr(colon + 1));
+		const std::string_view value = trim_ows(line.substr(colon + 1));
 		//名前の前後の空白・行の折り返しは、解釈の食い違い (リクエストスマグリング) の元なので受けない
 		if (!is_valid_header_name(name) || !is_valid_header_value(value)) return ParseResult::Bad;
 		headers.add(name, value);
