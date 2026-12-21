@@ -5,7 +5,8 @@
       "file": "cpp/src/http/websocket_upgrade.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/src/http", "cpp/src/paging"],
-      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
     },
     {
       "file": "cpp/tests/http_websocket_test.cpp",
@@ -1078,6 +1079,96 @@
       "includes": ["cpp/include", "cpp/tests", "cpp/src/postgres"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
       "packages": ["libpq-18"]
+    },
+    {
+      "file": "cpp/src/http/cookie_parse.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/cookie_serialize.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/http_date.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/multipart.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/src/http/multipart_headers.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/src/http/multipart_type.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/src/http/static_file_access.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/src/http/static_files.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/static_mime.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/static_path.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/static_range.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/tests/http_cookie_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/http_multipart_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/tests/http_static_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
     }
   ]
 }

@@ -30,6 +30,12 @@
     },
     {
       "pathPattern": "(^|/)cpp/tests/server_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/include/portus/http_(?:static|cookie|multipart)\\.hpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/http_(?:static|cookie|multipart)_test\\.cpp$"
     }
   ]
 }

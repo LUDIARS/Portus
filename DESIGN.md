@@ -98,7 +98,7 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 ### 4.3 実行モデル
 
 - 入出力は `poll` を使う単一スレッドのイベントループ。接続の状態はこのスレッドだけが触る (ロックを持たない)
-- HTTP のハンドラはワーカースレッドで動かし、結果をループへ戻す。ハンドラはブロックしてよい。`worker_threads = 0` でループ上の直接実行に切り替えられる
+- HTTP のハンドラはワーカースレッドで動かし、結果をループへ戻す。ハンドラはブロックしてよい。`worker_threads = 0` でループ上の直接実行に切り替えられる (静的配信のようにディスクを同期で読むハンドラを載せる構成では 0 にしない)
 - WebSocket のコールバックはループスレッドで呼ぶ。送信系はどのスレッドからでも呼べる (内部でループへ渡す)
 - Redis / fetch / S3 / Push / PostgreSQL (`portus::postgres` の `acquire`・文・トランザクション・`close`・プールの破棄) は完了まで戻らない呼び出し。ワーカースレッドから使い、イベントループのスレッド (`worker_threads = 0` のハンドラを含む) からは呼ばない
 - ログは専用スレッドで書く
@@ -120,6 +120,8 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | JSON の入れ子 | 64 | 解析失敗 |
 | DB の結果 (行 / 列 / 値 / 列名 / 合計) | 1024 / 128 / 1MiB / 1KiB / 16MiB | 失敗 (PostgreSQL は読み途中の接続を捨てる) |
 | PostgreSQL の物理接続と接続の試行 | `PostgresPolicy::capacity` (最大 256) | 期限まで待って `DbTimeout` |
+| multipart の部分数 / 部分のヘッダ部 / 文字欄 / ファイル | 16 / 8KiB / 64KiB / 1MiB (呼び出し側が変える) | 解析失敗 (`input_budget` にも確保前に計上) |
+| 静的配信のファイル | 既定なし (呼び出し側が配る中で最大のファイルに合わせて必ず指定) | 起動時は例外、要求時は 404。1 要求でファイル全体を読み (HEAD・Range も)、応答は接続ごとの上限が無い送信待ちに写るので、最悪は `max_connections` × `max_file_bytes` (1024 × 8MiB なら約 8GiB) |
 
 ### 4.5 構成
 
@@ -127,7 +129,7 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 cpp/
   include/portus/   公開ヘッダ (モジュールごとに 1 つ)
   src/core/         socket (OS 差の吸収) / event_loop / thread_pool / tcp_conn / json / crypto / url / env / id / util
-  src/http/         message (ヘッダ解析) / router / body / reply / server
+  src/http/         message (ヘッダ解析) / router / body / reply / server / cookie / multipart / static (静的配信)
   src/ws/           frame / handshake / socket / server / client
   src/log/          record (マスク) / format / sink / async_sink / logger
   src/mqtt/         packet (組み立てと解析) / client (購読用クライアント)

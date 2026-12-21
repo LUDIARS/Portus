@@ -51,6 +51,17 @@ add_library(portus STATIC
 	src/http/router.cpp
 	src/http/server.cpp
 	src/http/websocket_upgrade.cpp
+	src/http/http_date.cpp
+	src/http/cookie_parse.cpp
+	src/http/cookie_serialize.cpp
+	src/http/multipart_type.cpp
+	src/http/multipart_headers.cpp
+	src/http/multipart.cpp
+	src/http/static_mime.cpp
+	src/http/static_path.cpp
+	src/http/static_range.cpp
+	src/http/static_file_access.cpp
+	src/http/static_files.cpp
 	src/ws/frame.cpp
 	src/ws/handshake.cpp
 	src/ws/socket.cpp
@@ -79,7 +90,8 @@ add_library(portus STATIC
 add_library(portus::portus ALIAS portus)
 target_include_directories(portus PUBLIC include PRIVATE src/paging)
 target_compile_features(portus PRIVATE cxx_std_23)
-target_link_libraries(portus PUBLIC OpenSSL::SSL OpenSSL::Crypto Threads::Threads PRIVATE Lorica::boundary)
+# portus/http_multipart.hpp が lorica::input_budget を受けるので、Lorica::boundary (ヘッダのみ) は利用側にも見せる
+target_link_libraries(portus PUBLIC OpenSSL::SSL OpenSSL::Crypto Threads::Threads Lorica::boundary)
 lorica_harden_target(portus)
 if(WIN32)
 	target_link_libraries(portus PUBLIC ws2_32)
@@ -145,6 +157,9 @@ if(PORTUS_BUILD_TESTS)
 		tests/file_follow_test.cpp
 		tests/log_test.cpp
 		tests/http_test.cpp
+		tests/http_cookie_test.cpp
+		tests/http_multipart_test.cpp
+		tests/http_static_test.cpp
 		tests/server_test.cpp
 		tests/tls_test.cpp
 		tests/ws_test.cpp
