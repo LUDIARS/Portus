@@ -46,6 +46,15 @@ add_library(portus STATIC
 	src/log/sink.cpp
 	src/log/async_sink.cpp
 	src/log/logger.cpp
+	src/log/append_file.cpp
+	src/log/append_handle.cpp
+	src/log/ecmascript_blank.cpp
+	src/log/vestigium_day.cpp
+	src/log/vestigium_paths.cpp
+	src/log/vestigium_text.cpp
+	src/log/vestigium_format.cpp
+	src/log/vestigium_sweep.cpp
+	src/log/vestigium_sink.cpp
 	src/http/message.cpp
 	src/http/reply.cpp
 	src/http/body.cpp
@@ -93,7 +102,7 @@ add_library(portus STATIC
 	src/ai/notion.cpp
 )
 add_library(portus::portus ALIAS portus)
-target_include_directories(portus PUBLIC include PRIVATE src/paging)
+target_include_directories(portus PUBLIC include)
 target_compile_features(portus PRIVATE cxx_std_23)
 # portus/http_multipart.hpp が lorica::input_budget を受けるので、Lorica::boundary (ヘッダのみ) は利用側にも見せる
 target_link_libraries(portus PUBLIC OpenSSL::SSL OpenSSL::Crypto Threads::Threads Lorica::boundary)
@@ -156,11 +165,13 @@ if(PORTUS_BUILD_TESTS)
 	enable_testing()
 	add_executable(portus_tests
 		tests/main.cpp
+		tests/scoped_env.cpp
 		tests/keyset_test.cpp
 		tests/db_test.cpp
 		tests/core_test.cpp
 		tests/file_follow_test.cpp
 		tests/log_test.cpp
+		tests/vestigium_test.cpp
 		tests/http_test.cpp
 		tests/http_cookie_test.cpp
 		tests/http_multipart_test.cpp
@@ -180,7 +191,13 @@ if(PORTUS_BUILD_TESTS)
 		tests/push_test.cpp
 		tests/aws_test.cpp
 	)
-	target_link_libraries(portus_tests PRIVATE portus)
+	# augur/contract_runtime.hpp の inline 関数 (mtime_ms・utf8_path) は機能検査マクロで本体が変わる。
+	# libportus (C++23) と同じ実行ファイルへ入れる TU は libportus と同じ標準で読み、定義を 1 つにする (ODR)。
+	add_library(portus_tests_cxx23 OBJECT tests/augur_runtime_test.cpp)
+	target_compile_features(portus_tests_cxx23 PRIVATE cxx_std_23)
+	target_link_libraries(portus_tests_cxx23 PRIVATE portus)
+	lorica_harden_target(portus_tests_cxx23)
+	target_link_libraries(portus_tests PRIVATE portus portus_tests_cxx23)
 	lorica_harden_target(portus_tests)
 	add_test(NAME portus_tests COMMAND portus_tests)
 
@@ -233,4 +250,9 @@ if(PORTUS_BUILD_TESTS)
 			endif()
 		endif()
 	endif()
+	# 公開ヘッダ augur/contract_runtime.hpp が C++17 で読めることだけを確かめる。どの実行ファイルにもリンクしない。
+	add_library(portus_augur_cxx17_check OBJECT tests/augur_cxx17_check.cpp)
+	set_target_properties(portus_augur_cxx17_check PROPERTIES CXX_STANDARD 17)
+	target_link_libraries(portus_augur_cxx17_check PRIVATE portus)
+	lorica_harden_target(portus_augur_cxx17_check)
 endif()

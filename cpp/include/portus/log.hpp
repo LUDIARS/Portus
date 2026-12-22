@@ -1,6 +1,7 @@
 #pragma once
 //構造化ロガー (レベル / JSON Lines / 日別ファイル / 秘匿キーのマスク)。どのスレッドからでも書ける
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -10,9 +11,10 @@
 
 namespace portus {
 
-enum class LogLevel { Debug = 10, Info = 20, Warn = 30, Error = 40 };
+//trace と fatal は Vestigium の 6 段階に合わせたもの
+enum class LogLevel { Trace = 5, Debug = 10, Info = 20, Warn = 30, Error = 40, Fatal = 50 };
 
-LogLevel parse_level(std::string_view text, LogLevel fallback);
+LogLevel parse_level(std::string_view text, LogLevel fallback);	//trace|debug|info|warn|error|fatal (大文字小文字は問わない)
 const char* level_name(LogLevel level);
 
 //1 行分のログ
@@ -22,6 +24,7 @@ struct LogRecord {
 	std::string scope;
 	std::string msg;
 	Json fields;	//オブジェクト
+	std::int64_t epoch_ms = 0;	//time と同じ時刻のエポックミリ秒。Logger が入れる。0 は不明 (出力先が書く時点の時刻を使う)
 };
 
 //秘匿キー (session / token / password / authorization / cookie など) をマスクしたコピーを返す。深さも制限する
@@ -90,10 +93,12 @@ public:
 	void set_sinks(SinkList sinks);
 	void flush();
 
+	void trace(std::string_view msg, const Json& fields = Json::object()) const { log(LogLevel::Trace, msg, fields); }
 	void debug(std::string_view msg, const Json& fields = Json::object()) const { log(LogLevel::Debug, msg, fields); }
 	void info(std::string_view msg, const Json& fields = Json::object()) const { log(LogLevel::Info, msg, fields); }
 	void warn(std::string_view msg, const Json& fields = Json::object()) const { log(LogLevel::Warn, msg, fields); }
 	void error(std::string_view msg, const Json& fields = Json::object()) const { log(LogLevel::Error, msg, fields); }
+	void fatal(std::string_view msg, const Json& fields = Json::object()) const { log(LogLevel::Fatal, msg, fields); }
 	void log(LogLevel level, std::string_view msg, const Json& fields = Json::object()) const;
 
 private:
@@ -110,10 +115,14 @@ struct LoggerOptions {
 	std::string dir;			//指定するとそのディレクトリへ日別ファイルも書く
 	std::string file_prefix;	//既定は scope
 	bool async = true;			//専用スレッドで書く
+	//指定すると VESTIGIUM_LOGS_DIR (無ければ <cwd>/logs) の <code>/YYYY-MM-DD.jsonl へも書く (portus/vestigium.hpp の VestigiumSink)。
+	//  標準出力・標準エラーは ConsoleSink の形式のまま (Node 版のように msg だけを出すのではない)。
+	//  不正なコードなら create_logger が std::invalid_argument を投げる
+	std::string vestigium_service_code;
 };
 Logger create_logger(const LoggerOptions& options);
 
-//環境変数から作る: LOG_LEVEL (debug|info|warn|error) / LOG_FORMAT (pretty|json) / LOG_DIR
+//環境変数から作る: LOG_LEVEL (trace|debug|info|warn|error|fatal) / LOG_FORMAT (pretty|json) / LOG_DIR
 Logger logger_from_env(const std::string& scope);
 
 //捕捉されなかった例外をログに残してから終了する

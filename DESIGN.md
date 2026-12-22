@@ -123,6 +123,9 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | multipart の部分数 / 部分のヘッダ部 / 文字欄 / ファイル | 16 / 8KiB / 64KiB / 1MiB (呼び出し側が変える) | 解析失敗 (`input_budget` にも確保前に計上) |
 | 静的配信のファイル | 既定なし (呼び出し側が配る中で最大のファイルに合わせて必ず指定) | 起動時は例外、要求時は 404。1 要求でファイル全体を読み (HEAD・Range も)、応答は接続ごとの上限が無い送信待ちに写るので、最悪は `max_connections` × `max_file_bytes` (1024 × 8MiB なら約 8GiB) |
 
+ログのメモリは待ち行列の**件数** (8192 件) でだけ抑えている。1 件の `msg` と `fields` の大きさには上限が無く、`Logger::log` は `msg` をそのまま写して積む (呼び出し側は外部入力をそのまま `msg` に入れない)。
+Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出す 1 行の `msg` の上限で、メモリの上限ではない ([仕様](spec/feature/vestigium-augur.md) §1.3)。
+
 ### 4.5 構成
 
 ```
@@ -131,7 +134,8 @@ cpp/
   src/core/         socket (OS 差の吸収) / event_loop / thread_pool / tcp_conn / json / crypto / url / env / id / util
   src/http/         message (ヘッダ解析) / router / body / reply / server / cookie / multipart / static (静的配信)
   src/ws/           frame / handshake / socket / server / client
-  src/log/          record (マスク) / format / sink / async_sink / logger
+  src/log/          record (マスク) / format / sink / async_sink / logger / vestigium_* (Vestigium 形式) / append_file / append_handle (追記専用ハンドル) / ecmascript_blank
+  include/augur/    Augur 契約の C++ 実行時 (生成物。spec/feature/vestigium-augur.md)
   src/mqtt/         packet (組み立てと解析) / client (購読用クライアント)
   src/redis/ src/net/ src/push/ src/aws/ src/ai/
   src/paging/       DB の契約 (db) / キーセットのページ読み (keyset)
@@ -139,6 +143,12 @@ cpp/
   tests/            自前の最小テスト枠 + モジュールごとのテスト
   examples/         最小のサーバ例
 ```
+
+`include/augur/contract_runtime.hpp` (Augur の生成物) は、inline 関数 `mtime_ms`・`utf8_path` の本体が標準の版 (機能検査マクロ) で変わる。
+このヘッダを読む TU は、同じ実行ファイル・共有ライブラリの中で標準の版を C++20 以降にそろえる。libportus は C++23 で読み、
+`portus_tests` でも読む TU は C++23 の `portus_tests_cxx23` に置く。C++17 で読めることは、どこにもリンクしない `portus_augur_cxx17_check` で確かめる。
+C++17 の TU がこのヘッダを読んで libportus とリンクすると定義が 2 つになる (ODR 違反)。この危険は Augur のテンプレートを直すまで受け入れる
+(利用者の Aedilis・Actio は C++23)。直すときは Augur のテンプレートで版ごとに inline namespace へ分けるか、版によらない書き方にして `augur contracts runtime sync` で作り直す。
 
 ### 4.6 検証
 

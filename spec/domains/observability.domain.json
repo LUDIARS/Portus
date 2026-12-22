@@ -1,6 +1,6 @@
 {
   "name": "observability",
-  "description": "構造化ログ。レベル、出力形式、出力先、秘匿キーのマスク、console ブリッジ、プロセス例外の記録。",
+  "description": "構造化ログ。レベル、出力形式、出力先 (Vestigium 形式の日別ログを含む)、秘匿キーのマスク、console ブリッジ、プロセス例外の記録、Augur 契約の観測記録の C++ 実行時。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
@@ -8,10 +8,19 @@
       "pathPattern": "(^|/)src/log/(?:.*/)?[^/]+$"
     },
     {
-      "pathPattern": "(^|/)cpp/include/portus/log\\.hpp$"
+      "pathPattern": "(^|/)cpp/include/portus/(?:log|vestigium)\\.hpp$"
     },
     {
-      "pathPattern": "(^|/)cpp/tests/log_test\\.cpp$"
+      "pathPattern": "(^|/)cpp/include/augur/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/(?:log_test|vestigium_test|augur_runtime_test|augur_cxx17_check)\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/(?:scoped_env\\.(?:hpp|cpp)|stderr_capture\\.hpp)$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/vestigium-augur\\.md$"
     }
   ]
 }

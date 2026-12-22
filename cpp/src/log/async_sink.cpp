@@ -50,7 +50,8 @@ struct AsyncSink::Impl {
 			for (const LogRecord& rec : batch) emit(rec);
 			if (lost > 0) {
 				LogRecord rec;
-				rec.time = iso_time(now_ms());
+				rec.epoch_ms = now_ms();
+				rec.time = iso_time(rec.epoch_ms);
 				rec.level = LogLevel::Warn;
 				rec.scope = "log";
 				rec.msg = "log records dropped";

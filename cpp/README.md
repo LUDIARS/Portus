@@ -37,7 +37,9 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/mqtt.hpp` | MQTT 3.1.1 の購読用クライアント (QoS 0 / 1、keep-alive、自動再接続) | (なし。npm `mqtt` の置き換え) |
 | `portus/ai.hpp` | OpenAI / Anthropic / Gemini / Notion の薄いクライアント | `ai` |
 | `portus/net.hpp` | タイムアウト・[取り消しの印](../spec/feature/net-cancel-ws-protocol.md)・リダイレクト禁止・証明書検証付きの HTTP(S) クライアント | `net` |
-| `portus/log.hpp` | 構造化ロガー (レベル / JSON / 日別ファイル / 秘匿キーのマスク) | `log` |
+| `portus/log.hpp` | 構造化ロガー (レベル trace〜fatal / JSON / 日別ファイル / 秘匿キーのマスク) | `log` |
+| `portus/vestigium.hpp` | [Vestigium 形式の日別ログ](../spec/feature/vestigium-augur.md) (`<logs>/<service>/YYYY-MM-DD.jsonl`、64KiB の切り詰め、追記専用で並行した書き手と行を混ぜない、自サービスだけの保持期間の掃除) | なし (Vestigium の `install`) |
+| `augur/contract_runtime.hpp` | [Augur 契約の C++ 実行時](../spec/feature/vestigium-augur.md) (版 3、Actio と同じ。`contracts.jsonl` へ観測を書き、JST の日付で退避)。`augur contracts runtime sync` の生成物で手で直さない | なし |
 | `portus/file_follow.hpp` | [ファイル追従](../spec/feature/file-follow.md)。識別子、開いた時点の長さ、改行単位の有界読み取り | なし |
 | `portus/db.hpp` `keyset.hpp` | ドライバ非依存の DB 契約 (行・列名と型 OID・影響行数・SQLSTATE 付きの拒否) とキーセットのページ読み | なし |
 | `portus/postgres.hpp` `postgres_transaction.hpp` | [PostgreSQL 接続層](../spec/feature/postgres.md)。任意ターゲット `portus::postgres` (libpq があるときだけ作る)。方針を引数にした期限付きプールと停止、advisory lock と SAVEPOINT 付きのトランザクション。呼び出しはブロックするのでワーカースレッドから使う | なし |
@@ -242,6 +244,7 @@ put_object("ap-northeast-1", "my-bucket", "logs/a.txt", "body");   // 認証: �
 - `HTTPS_PROXY` などのプロキシ設定は見ない。名前解決 (`getaddrinfo`) には個別のタイムアウトが無い
 - `FetchRequest::cancel` / `JsonRequest::cancel` (`std::shared_ptr<const std::atomic<bool>>`) を別スレッドから立てると、接続・TLS・送受信の待ちから 20ms 以内に `FetchCancelled` (`FetchError` の派生) で戻る。名前解決の最中は止められない ([仕様](../spec/feature/net-cancel-ws-protocol.md))
 - ログは `logger_from_env(scope)` (`LOG_LEVEL` / `LOG_FORMAT` / `LOG_DIR`)。書き込みは専用スレッドで行い、詰まったら溜め込まずに捨てて件数を残す
+- Vestigium の置き場所 (`VESTIGIUM_LOGS_DIR` の `<code>/YYYY-MM-DD.jsonl`) へも書くには `LoggerOptions::vestigium_service_code` を指定する ([仕様](../spec/feature/vestigium-augur.md))
 - ライブラリ初期化時に `SIGPIPE` を無視に設定する (POSIX)。切れた相手への書き込みをエラーとして受け取るため
 
 ## 計測

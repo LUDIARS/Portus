@@ -7,6 +7,7 @@
 
 #include "portus/env.hpp"
 #include "portus/util.hpp"
+#include "portus/vestigium.hpp"
 
 namespace portus {
 
@@ -51,7 +52,8 @@ void Logger::log(LogLevel level, std::string_view msg, const Json& fields) const
 	for (const Json::Member& m : fields.members()) merged.set(m.first, m.second);
 
 	LogRecord rec;
-	rec.time = iso_time(now_ms());
+	rec.epoch_ms = now_ms();
+	rec.time = iso_time(rec.epoch_ms);
 	rec.level = level;
 	rec.scope = scope_;
 	rec.msg = std::string(msg);
@@ -72,6 +74,11 @@ Logger create_logger(const LoggerOptions& options) {
 	sinks.push_back(std::make_shared<ConsoleSink>(options.json));
 	if (!options.dir.empty()) {
 		sinks.push_back(std::make_shared<DailyFileSink>(options.dir, options.file_prefix.empty() ? options.scope : options.file_prefix));
+	}
+	if (!options.vestigium_service_code.empty()) {
+		VestigiumSinkOptions vestigium;
+		vestigium.service_code = options.vestigium_service_code;
+		sinks.push_back(std::make_shared<VestigiumSink>(std::move(vestigium)));
 	}
 	if (options.async) {
 		SinkList wrapped;
