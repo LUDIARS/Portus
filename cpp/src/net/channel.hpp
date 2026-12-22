@@ -25,10 +25,10 @@ public:
 
 private:
 	void wait(unsigned interest);
+	void release();	//ssl_ とソケットを手放す
 
 	socket_t fd_ = kInvalidSocket;
 	void* ssl_ = nullptr;
-	void* owned_ctx_ = nullptr;
 	Deadline deadline_;
 	const std::atomic<bool>* cancel_;
 };

@@ -74,6 +74,12 @@ std::string host_name(std::string_view host) {
 	return to_lower(host.substr(0, host.find(':')));
 }
 
+//相手が付けた要求の ID として使える値か。ログの 1 行と応答のヘッダにそのまま入る
+bool is_request_id(std::string_view value) {
+	return !value.empty() && value.size() <= 200 && value.find_first_not_of(
+		"!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~") == std::string_view::npos;
+}
+
 std::string path_of(const std::string& target) {
 	return target.substr(0, target.find('?'));
 }
@@ -261,6 +267,10 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 					return;
 				}
 				conn->in.erase(0, consumed);
+				if (options.accept_request_id) {
+					const std::string given = conn->head.headers.get("x-request-id");
+					if (is_request_id(given)) conn->req_id = given;
+				}
 				if (!accept_head(conn)) return;
 				const HeadOutcome outcome = route_head(conn);
 				if (outcome == HeadOutcome::Stop) return;
@@ -617,7 +627,7 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		conn->keep_alive = false;
 		Reply reply = text(message, status);
 		with_cors(reply);
-		std::string bytes = serialize(reply, conn->req_id, false, false);
+		std::string bytes = serialize(reply, conn->req_id, false, conn->head.method == "HEAD");
 		access_log(*conn, "-", status);
 		conn->tcp->write(bytes);
 		if (!conn->tcp->closed()) linger(conn);

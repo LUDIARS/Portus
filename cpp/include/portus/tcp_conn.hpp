@@ -7,6 +7,9 @@
 
 #include "portus/event_loop.hpp"
 
+struct ssl_ctx_st;
+struct ssl_st;
+
 namespace portus {
 
 class TlsServerContext;
@@ -31,7 +34,11 @@ public:
 	//start の前に呼ぶ。以後の入出力は TLS (サーバ側) で包まれ、on_data には復号した平文が届く
 	//  ハンドシェイクの失敗・TLS として壊れた入力は close する
 	void enable_tls(const std::shared_ptr<const TlsServerContext>& context);
+	//start の前に呼ぶ。クライアント側の TLS で包む。証明書を検証し、host (名前か IP アドレス) と一致しなければ閉じる
+	//  context は検証を有効にしたもの (tls_client_context)。準備できなければ std::runtime_error
+	void enable_tls_client(const std::shared_ptr<ssl_ctx_st>& context, const std::string& host);
 	bool tls() const { return tls_ != nullptr; }
+	const std::string& tls_failure() const { return tls_failure_; }	//TLS のハンドシェイクで閉じたときの理由。ほかの理由で閉じたなら空
 
 	void start();
 	void write(const std::string& data);
@@ -55,6 +62,7 @@ private:
 	//  (write / end からは read = false。on_data の中から呼ばれても入れ子で渡さない)。false なら閉じた
 	bool tls_advance(bool read);
 	void tls_take_output();
+	ssl_st* tls_open(ssl_ctx_st* context, std::shared_ptr<const void> keep);
 	void tls_resume_later();
 
 	EventLoop& loop_;
@@ -71,6 +79,7 @@ private:
 	bool write_shut_ = false;
 	bool peer_eof_ = false;
 	std::unique_ptr<Tls> tls_;
+	std::string tls_failure_;
 };
 
 }

@@ -583,3 +583,18 @@ TEST(server_listen_any, "サーバ: \"0.0.0.0\" は全 IPv4、\"::\" は IPv4 �
 	CHECK_EQ(status_of(raw), "HTTP/1.1 200");
 	CHECK_EQ(body_of(raw), "::1");
 }
+
+TEST(server_head_rejection, "サーバ: 想定外の Host の HEAD には、421 を本文なしで返す") {
+	HttpServerOptions options;
+	options.allowed_hosts = { "localhost" };
+	options.routes = { { "GET", "/", [](RequestContext&) -> Reply { return "root"; } } };
+	LoopThread lt;
+	HttpServer server(lt.loop(), std::move(options));
+	const int port = server.listen(0);
+	const std::string head = testing::raw_exchange(port, "HEAD / HTTP/1.1\r\nHost: other\r\n\r\n");
+	CHECK(head.find("HTTP/1.1 421 ") == 0);
+	CHECK(head.size() >= 4 && head.compare(head.size() - 4, 4, "\r\n\r\n") == 0);
+	const std::string get = testing::raw_exchange(port, "GET / HTTP/1.1\r\nHost: other\r\n\r\n");
+	CHECK(get.find("misdirected request.") != std::string::npos);
+	server.close();
+}

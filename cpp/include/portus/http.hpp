@@ -239,6 +239,11 @@ struct HttpServerOptions {
 	//  OPTIONS を明示した行が一致すれば、その行が先に使われる
 	std::optional<CorsOptions> cors;
 
+	//true: 来た X-Request-Id が 1〜200 文字の表示できる ASCII (空白を含まない) なら、UUID を作らずにその値を要求の ID にする
+	//  ログ・RequestContext::req_id・応答の x-request-id のすべてに同じ値が入り、プロキシの前後のログを突き合わせられる
+	//  値は相手が自由に決めるので、一意とは限らない。権限や重複の判断には使わない
+	bool accept_request_id = false;
+
 	//true: ハンドラの実行中も接続を読み続け、相手が閉じたら RequestContext::disconnected を立てて応答を捨てる (Node と同じ)
 	//false (既定): 実行中は読み止める。disconnected は接続のエラー・期限切れ・サーバーの停止で閉じたときに立つ
 	bool watch_client_close = false;

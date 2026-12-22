@@ -135,7 +135,8 @@ constexpr std::size_t kMaxClientHandshakeBytes = 16 * 1024;	//クライアント
 //connect_websocket の設定
 struct WebSocketClientOptions {
 	std::size_t max_payload = kDefaultMaxPayload;	//受信メッセージの上限。1 以上。超過は 1009 で切断
-	int connect_timeout_ms = kDefaultConnectTimeoutMs;	//接続の開始からハンドシェイクの完了まで。1 以上
+	int connect_timeout_ms = kDefaultConnectTimeoutMs;	//接続の開始からハンドシェイク (wss なら TLS も含む) の完了まで。1 以上
+	std::string ca_file;	//wss で信頼する CA の PEM ファイル。空なら OS の CA (FetchRequest::ca_file と同じ)
 
 	//Sec-WebSocket-Protocol で提示するサブプロトコル (この順に ", " で連ねて送る)。空なら送らない。
 	//  各要素は RFC 6455 の token (英数と !#$%&'*+-.^_`|~ の 1 文字以上)、重複 (大文字小文字を区別せずに比べる) は不可。
@@ -148,12 +149,12 @@ struct WebSocketClientOptions {
 	HeaderList headers;
 };
 
-//ws:// へ接続する。戻り値はすぐ返り、接続できたら on_open、できなければ on_error と on_close(1006) が呼ばれる
+//ws:// か wss:// へ接続する。wss では証明書と接続先の名前を必ず検証し、合わなければ接続失敗にする。戻り値はすぐ返り、接続できたら on_open、できなければ on_error と on_close(1006) が呼ばれる
 //コールバックは戻り値に対して (ループスレッドで、または run 開始前に) 設定する
 //  max_payload は 1 以上 (0 は std::invalid_argument)
 std::shared_ptr<WebSocket> connect_websocket(EventLoop& loop, const std::string& url, std::size_t max_payload = kDefaultMaxPayload);
 
-//設定付きで ws:// へ接続する。URL・設定が不正なら std::invalid_argument (接続は始めない)。
+//設定付きで接続する。URL・設定が不正なら std::invalid_argument (接続は始めない)。
 //  要求のヘッダ部が kMaxClientHandshakeBytes を超える設定も std::invalid_argument
 //  既定の設定は WebSocketClientOptions{} と型を書いて渡す。connect_websocket(loop, url, {}) は上の max_payload 版に
 //  解決されて max_payload = 0 になり、std::invalid_argument になる

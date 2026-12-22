@@ -26,6 +26,9 @@ struct FetchRequest {
 	//true なら 3xx (304 以外) を FetchError にせず、status と headers (Location を含む) だけを返す。本文は読まない。
 	//転送先に従うかは呼び出し側が決める (転送先のホストを確かめてから、もう一度 fetch する)
 	bool return_redirects = false;
+	//true なら、応答の頭を受け取った時点で status と headers だけを返す。本文は読まないので、途中で切れても失敗にしない。
+	//  相手が受け付けたかどうかだけを知りたい送信向け (Node の fetch は、本文を読まなければ頭の時点で終わる)
+	bool ignore_body = false;
 	//立つと、接続・TLS ハンドシェイク・送信・受信の待ちから kFetchCancelCheckMs 以内に FetchCancelled で戻る。
 	//  null なら取り消さない (timeout_ms だけで打ち切る)。名前解決 (getaddrinfo) の最中は止められず、解決後に気付く
 	FetchCancelFlag cancel;

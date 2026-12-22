@@ -1,6 +1,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 #include <openssl/x509v3.h>
 
 #include "portus/http.hpp"
+#include "portus/http_websocket.hpp"
 #include "portus/id.hpp"
 #include "portus/net.hpp"
 #include "portus/socket.hpp"
@@ -310,4 +312,115 @@ TEST(tls_context_errors, "TLS: 読めない PEM・対でない鍵・空の入力
 	CHECK_THROWS(TlsServerContext::from_pem("not a pem", a.private_key));
 	CHECK_THROWS(TlsServerContext::from_pem(a.certificate, "not a pem"));
 	CHECK_THROWS(TlsServerContext::from_pem(std::string(300 * 1024, 'A'), a.private_key));
+}
+
+namespace {
+
+HttpServerOptions echo_options() {
+	HttpServerOptions options;
+	WebSocketUpgradeOptions ws;
+	ws.max_payload = 2 * 1024 * 1024;
+	ws.authorize = [](const RequestHead&, std::string_view) -> std::optional<Json> { return Json(); };
+	ws.on_connection = [](const std::shared_ptr<WebSocket>& socket, const RequestHead& request, const Json&) {
+		socket->send("host " + request.headers.get("host"));	//101 の直後。クライアントは先読みとして受け取りうる
+		socket->on_message = [raw = socket.get()](std::string_view data, bool) { raw->send(data); };
+	};
+	options.websocket_upgrade = std::move(ws);
+	return options;
+}
+
+struct WssOutcome {
+	bool opened = false;
+	std::string error;
+	std::vector<std::string> messages;
+	int close_code = 0;
+};
+
+//1 回つなぎ、sent をすべて送って、echo がそろったら閉じる
+WssOutcome wss_once(const std::string& url, const std::string& ca_file, const std::vector<std::string>& sent = {}, int timeout_ms = 5000) {
+	LoopThread lt;
+	WssOutcome out;
+	std::promise<void> closed;
+	auto done = closed.get_future();
+	std::shared_ptr<WebSocket> ws;
+	lt.loop().dispatch_sync([&] {
+		WebSocketClientOptions options;
+		options.max_payload = 2 * 1024 * 1024;
+		options.connect_timeout_ms = timeout_ms;
+		options.ca_file = ca_file;
+		ws = connect_websocket(lt.loop(), url, options);
+		ws->on_open = [&] {
+			out.opened = true;
+			for (const std::string& text : sent) ws->send(text);
+		};
+		ws->on_message = [&](std::string_view data, bool) {
+			out.messages.emplace_back(data);
+			if (out.messages.size() == sent.size() + 1) ws->close();
+		};
+		ws->on_error = [&](const std::string& message) { out.error = message; };
+		ws->on_close = [&](int code, std::string_view) {
+			out.close_code = code;
+			closed.set_value();
+		};
+	});
+	CHECK(done.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
+	lt.loop().dispatch_sync([&] { ws->terminate(); ws.reset(); });
+	return out;
+}
+
+}
+
+TEST(tls_websocket_client, "TLS: wss:// のクライアントは、証明書を検証してから開き、大きなメッセージも往復できる") {
+	TlsFixture f(echo_options());
+	const std::string url = "wss://localhost:" + std::to_string(f.port) + "/ws";
+	//TLS レコード (16 KB) と 1 回の受信 (64 KB) をまたぐ大きさ
+	const std::vector<std::string> sent = { "hello", std::string(300 * 1024 + 7, 'x'), "bye" };
+	const WssOutcome o = wss_once(url, f.ca.path.string(), sent);
+	CHECK(o.opened);
+	CHECK_EQ(o.error, "");
+	CHECK_EQ(o.messages.size(), 4u);
+	CHECK_EQ(o.messages.at(0), "host localhost:" + std::to_string(f.port));
+	CHECK(std::vector<std::string>(o.messages.begin() + 1, o.messages.end()) == sent);
+	CHECK_EQ(o.close_code, 1000);
+}
+
+TEST(tls_websocket_client_verification, "TLS: wss:// のクライアントは、信頼しない証明書・違う名前・TLS でない相手には開かず、理由を伝える") {
+	TlsFixture f(echo_options());
+	const std::string port = std::to_string(f.port);
+	const WssOutcome untrusted = wss_once("wss://localhost:" + port + "/ws", "");
+	CHECK(!untrusted.opened);
+	CHECK(untrusted.error.find("certificate verification failed") != std::string::npos);
+	CHECK_EQ(untrusted.close_code, 1006);
+	CHECK(untrusted.messages.empty());
+
+	//証明書は localhost のもの。IP アドレスでつなぐと一致しない
+	const WssOutcome other = wss_once("wss://127.0.0.1:" + port + "/ws", f.ca.path.string());
+	CHECK(!other.opened);
+	CHECK(other.error.find("IP address mismatch") != std::string::npos);
+
+	const WssOutcome missing = wss_once("wss://localhost:" + port + "/ws", f.ca.path.string() + ".none");
+	CHECK(!missing.opened);
+	CHECK(missing.error.find("cannot load CA certificates") != std::string::npos);
+
+	LoopThread lt;
+	HttpServerOptions impatient = echo_options();
+	impatient.request_timeout_ms = 300;	//ClientHello は HTTP の要求として終わらない
+	HttpServer plain(lt.loop(), std::move(impatient));
+	const WssOutcome no_tls = wss_once("wss://localhost:" + std::to_string(plain.listen(0)) + "/ws", f.ca.path.string());
+	CHECK(!no_tls.opened);
+	CHECK(no_tls.error.find("tls: ") == 0 || no_tls.error == "connection closed during handshake");
+	plain.close();
+
+	//平文のクライアントは TLS のサーバに開けない
+	CHECK(!wss_once("ws://localhost:" + port + "/ws", "").opened);
+}
+
+TEST(tls_websocket_client_timeout, "TLS: ハンドシェイクを返さない相手には、connect_timeout_ms で失敗する") {
+	const Listener silent = listen_tcp("127.0.0.1", 0);
+	const auto started = std::chrono::steady_clock::now();
+	const WssOutcome o = wss_once("wss://127.0.0.1:" + std::to_string(silent.port) + "/ws", "", {}, 300);
+	CHECK(!o.opened);
+	CHECK_EQ(o.error, "connect timeout");
+	CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(3));
+	close_socket(silent.fd);
 }

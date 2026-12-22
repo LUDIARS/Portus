@@ -454,3 +454,31 @@ TEST(server_accept_backoff, "サーバ: fd を使い切って accept が失敗�
 	CHECK_EQ(raw.substr(0, 12), "HTTP/1.1 200");
 }
 #endif
+
+TEST(server_accept_request_id, "サーバ: accept_request_id なら、相手の x-request-id をハンドラと全応答で使う") {
+	const auto exchange = [](bool accept, const std::string& given, const std::string& path) {
+		HttpServerOptions options;
+		options.accept_request_id = accept;
+		options.routes = { { "GET", "/id", [](RequestContext& ctx) -> Reply { return ctx.req_id; } } };
+		Fixture f(std::move(options));
+		FetchRequest request;
+		request.timeout_ms = 5000;
+		if (!given.empty()) request.headers = { { "X-Request-Id", given } };
+		return fetch(f.url(path), request);
+	};
+	const FetchResponse used = exchange(true, "caller-1/é", "/id");
+	CHECK_EQ(used.headers.get("x-request-id").size(), 36u);	//ASCII でない値は使わない
+	const std::string longest(200, 'a');
+	for (const std::string& given : { std::string("caller-1"), longest }) {
+		const FetchResponse r = exchange(true, given, "/id");
+		CHECK_EQ(r.body, given);
+		CHECK_EQ(r.headers.get("x-request-id"), given);
+		CHECK_EQ(exchange(true, given, "/none").headers.get("x-request-id"), given);	//404 でも同じ
+	}
+	for (const std::string& given : { std::string(), std::string("two words"), longest + "a" }) {
+		const FetchResponse r = exchange(true, given, "/id");
+		CHECK_EQ(r.headers.get("x-request-id").size(), 36u);
+		CHECK_EQ(r.body, r.headers.get("x-request-id"));
+	}
+	CHECK_EQ(exchange(false, "caller-1", "/id").headers.get("x-request-id").size(), 36u);
+}
