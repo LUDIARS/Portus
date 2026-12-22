@@ -33,7 +33,7 @@ TEST(json_roundtrip, "JSON: 解析と出力が往復し、キーの順序を保�
 	CHECK_EQ(Json::parse("\"x\\ud800\"").as_string(), "x\xEF\xBF\xBD");
 	CHECK_EQ(Json::parse("\"\\ud800x\"").as_string(), "\xEF\xBF\xBD" "x");
 	CHECK_EQ(Json::parse("{\"a\":1,\"a\":2}").at("a").as_number(), 2);
-	CHECK_EQ(Json(1e20).dump(), "1e+20");
+	CHECK_EQ(Json(1e20).dump(), "100000000000000000000");	//JSON.stringify と同じく 1e21 未満は指数を使わない (json_test.cpp)
 	CHECK_EQ(json_quote("a\"\x01"), "\"a\\\"\\u0001\"");
 }
 

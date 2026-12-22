@@ -34,6 +34,14 @@ add_library(portus STATIC
 	src/core/util.cpp
 	src/core/url.cpp
 	src/core/json.cpp
+	src/core/json_number.cpp
+	src/core/json_number_read.cpp
+	src/core/json_key_order.cpp
+	src/core/json_wtf8.cpp
+	src/core/json_write.cpp
+	src/core/json_object_builder.cpp
+	src/core/json_parse_meter.cpp
+	src/core/json_parse.cpp
 	src/core/encoding.cpp
 	src/core/crypto.cpp
 	src/core/id.cpp
@@ -169,6 +177,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/keyset_test.cpp
 		tests/db_test.cpp
 		tests/core_test.cpp
+		tests/json_test.cpp
 		tests/file_follow_test.cpp
 		tests/log_test.cpp
 		tests/vestigium_test.cpp
@@ -197,7 +206,8 @@ if(PORTUS_BUILD_TESTS)
 	target_compile_features(portus_tests_cxx23 PRIVATE cxx_std_23)
 	target_link_libraries(portus_tests_cxx23 PRIVATE portus)
 	lorica_harden_target(portus_tests_cxx23)
-	target_link_libraries(portus_tests PRIVATE portus portus_tests_cxx23)
+	# json_test は Json::parse に渡す lorica::input_budget を自分で作る
+	target_link_libraries(portus_tests PRIVATE portus portus_tests_cxx23 Lorica::boundary)
 	lorica_harden_target(portus_tests)
 	add_test(NAME portus_tests COMMAND portus_tests)
 

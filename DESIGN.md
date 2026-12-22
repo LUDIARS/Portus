@@ -122,6 +122,7 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | PostgreSQL の物理接続と接続の試行 | `PostgresPolicy::capacity` (最大 256) | 期限まで待って `DbTimeout` |
 | multipart の部分数 / 部分のヘッダ部 / 文字欄 / ファイル | 16 / 8KiB / 64KiB / 1MiB (呼び出し側が変える) | 解析失敗 (`input_budget` にも確保前に計上) |
 | 静的配信のファイル | 既定なし (呼び出し側が配る中で最大のファイルに合わせて必ず指定) | 起動時は例外、要求時は 404。1 要求でファイル全体を読み (HEAD・Range も)、応答は接続ごとの上限が無い送信待ちに写るので、最悪は `max_connections` × `max_file_bytes` (1024 × 8MiB なら約 8GiB) |
+| JSON の長さ / 値の数 / 予算 | 呼び出し側が `JsonParseLimits` で指定 (既定は上限なし) | 解析失敗 (`JsonLimitError`、`limit()` で理由) |
 
 ログのメモリは待ち行列の**件数** (8192 件) でだけ抑えている。1 件の `msg` と `fields` の大きさには上限が無く、`Logger::log` は `msg` をそのまま写して積む (呼び出し側は外部入力をそのまま `msg` に入れない)。
 Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出す 1 行の `msg` の上限で、メモリの上限ではない ([仕様](spec/feature/vestigium-augur.md) §1.3)。

@@ -43,7 +43,8 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/file_follow.hpp` | [ファイル追従](../spec/feature/file-follow.md)。識別子、開いた時点の長さ、改行単位の有界読み取り | なし |
 | `portus/db.hpp` `keyset.hpp` | ドライバ非依存の DB 契約 (行・列名と型 OID・影響行数・SQLSTATE 付きの拒否) とキーセットのページ読み | なし |
 | `portus/postgres.hpp` `postgres_transaction.hpp` | [PostgreSQL 接続層](../spec/feature/postgres.md)。任意ターゲット `portus::postgres` (libpq があるときだけ作る)。方針を引数にした期限付きプールと停止、advisory lock と SAVEPOINT 付きのトランザクション。呼び出しはブロックするのでワーカースレッドから使う | なし |
-| `portus/env.hpp` `id.hpp` `json.hpp` `crypto.hpp` | `.env`、UUID v4、JSON、OpenSSL の薄い包み | `env` `id` |
+| `portus/json.hpp` | [JSON](../spec/feature/json-stringify.md)。出力は `JSON.stringify` と同じ (数値の最短表記・エスケープ・キーの順・対にならないサロゲート)、解析にバイト数・値の数・深さ・Lorica の `input_budget` の上限 (失敗の理由は `JsonLimitError::limit()`) | (Node 組み込みの `JSON`) |
+| `portus/env.hpp` `id.hpp` `crypto.hpp` | `.env`、UUID v4、OpenSSL の薄い包み | `env` `id` |
 | `portus/event_loop.hpp` `thread_pool.hpp` `tcp_conn.hpp` | イベントループ、ワーカー、非ブロッキング接続 | (Node 本体) |
 
 ホットリロード (`hot` / `portus-dev`) は移していない。ESM の読み直しに依存した開発専用の機能で、C++ では再ビルドして再起動する。ルート表だけは `HttpServer::set_routes` で止めずに差し替えられる。

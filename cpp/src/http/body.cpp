@@ -1,46 +1,33 @@
 #include "portus/http.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <numeric>
 #include <string_view>
-#include <unordered_map>
+#include <vector>
 
+#include "../core/json_object_builder.hpp"
 #include "portus/util.hpp"
 
 namespace portus {
 
 namespace {
 
-//キーの索引を持ってオブジェクトを組み立てる。Json::set は線形探索なので、キーが大量の入力を 1 つずつ set すると 2 乗時間になる
-//同じキーは後勝ちで、最初に現れた位置に置く (Json::set と同じ)
-class ObjectBuilder {
-public:
-	void set(std::string key, Json value) {
-		const auto found = index_.find(key);
-		if (found != index_.end()) {
-			members_[found->second].second = std::move(value);
-			return;
-		}
-		index_.emplace(key, members_.size());
-		members_.emplace_back(std::move(key), std::move(value));
-	}
-
-	Json take() { return Json::from_members(std::move(members_)); }
-
-private:
-	Json::Object members_;
-	std::unordered_map<std::string, std::size_t> index_;
-};
-
-//src のキーは重複しない (Json::parse と parse_query_string が後勝ちでまとめている) ので、索引は dst の分だけでよい
+//src のキーは重複しない (Json::parse と parse_query_string が後勝ちでまとめている) ので、索引は dst の分だけでよく、
+//  足したキーは載せない。索引は dst のメンバーの位置をキーの順に並べたもので、二分探索で引く
+//  (衝突を狙ったキーを大量に送られても 2 乗時間にならない)。同じキーが dst に重複していれば最初のものを引く
 void assign_safe(Json& dst, const Json& src, const Json& skip) {
 	if (src.members().empty()) return;
 	Json::Object out = dst.members();
-	out.reserve(out.size() + src.members().size());	//以後は伸ばしても移動しないので、索引はキーを指したままでよい
-	std::unordered_map<std::string_view, std::size_t> existing;
-	for (std::size_t i = 0; i < out.size(); ++i) existing.emplace(out[i].first, i);
+	std::vector<std::size_t> order(out.size());
+	std::iota(order.begin(), order.end(), std::size_t{ 0 });
+	std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return out[a].first < out[b].first; });
+	const auto before = [&](std::size_t i, std::string_view key) { return std::string_view(out[i].first) < key; };
+	out.reserve(out.size() + src.members().size());
 	for (const Json::Member& m : src.members()) {
 		if (!is_safe_key(m.first) || skip.find(m.first)) continue;
-		const auto found = existing.find(m.first);
-		if (found != existing.end()) out[found->second].second = m.second;
+		const auto at = std::lower_bound(order.begin(), order.end(), std::string_view(m.first), before);
+		if (at != order.end() && out[*at].first == m.first) out[*at].second = m.second;
 		else out.emplace_back(m.first, m.second);
 	}
 	dst = Json::from_members(std::move(out));
@@ -48,8 +35,10 @@ void assign_safe(Json& dst, const Json& src, const Json& skip) {
 
 }
 
+//Json::set は線形探索なので、キーが大量の入力を 1 つずつ set すると 2 乗時間になる。索引付きの組み立てを使う
+//同じキーは後勝ちで、最初に現れた位置に置く (Json::set と同じ)
 Json parse_query_string(std::string_view qs) {
-	ObjectBuilder out;
+	detail::JsonObjectBuilder out;
 	if (!qs.empty() && qs[0] == '?') qs.remove_prefix(1);
 	for (const std::string& pair : split(qs, '&')) {
 		if (pair.empty()) continue;

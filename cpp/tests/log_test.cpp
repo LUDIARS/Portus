@@ -65,6 +65,25 @@ TEST(log_format, "ログ: 1 レコード 1 行を保つ (改行で偽の行を�
 	CHECK_EQ(parsed.at("status").as_number(), 200);
 }
 
+TEST(log_format_delete, "ログ: 人が読む形式は 0x7F もエスケープし、JSON Lines は JSON.stringify と同じくそのまま出す") {
+	LogRecord rec;
+	rec.time = "2026-01-02T03:04:05.678Z";
+	rec.level = LogLevel::Info;
+	rec.scope = "app";
+	rec.msg = "a\x7f" "b";
+	rec.fields = Json::object({ { "nested", Json::object({ { "v", "c\x7f" } }) }, { "ratio", 0.1 } });
+
+	const std::string pretty = format_pretty(rec);
+	CHECK_EQ(pretty.find('\x7f'), std::string::npos);
+	CHECK(pretty.find("[app] a\\u007fb") != std::string::npos);
+	CHECK(pretty.find("nested={\"v\":\"c\\u007f\"} ratio=0.1") != std::string::npos);
+
+	const std::string line = format_json(rec);
+	CHECK(line.find("\"msg\":\"a\x7f" "b\"") != std::string::npos);
+	CHECK(line.find("\"ratio\":0.1}") != std::string::npos);
+	CHECK_EQ(Json::parse(line).at("msg").as_string(), rec.msg);
+}
+
 TEST(log_levels_child, "ログ: レベルで絞り、child がスコープと固定フィールドを足す") {
 	auto sink = std::make_shared<testing::MemorySink>();
 	Logger root("app", LogLevel::Info, { sink });

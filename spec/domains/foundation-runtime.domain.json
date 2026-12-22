@@ -74,6 +74,9 @@
       "pathPattern": "(^|/)cpp/tests/core_test\\.cpp$"
     },
     {
+      "pathPattern": "(^|/)(cpp/tests/json_test\\.cpp|spec/feature/json-stringify\\.md)$"
+    },
+    {
       "pathPattern": "(^|/)cpp/(include/portus/file_follow\\.hpp|tests/file_follow_test\\.cpp)$"
     },
     {
