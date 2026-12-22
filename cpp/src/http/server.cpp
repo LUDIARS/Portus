@@ -11,6 +11,9 @@
 #include "portus/tcp_conn.hpp"
 #include "portus/thread_pool.hpp"
 #include "portus/util.hpp"
+#include "body_limit.hpp"
+#include "cors.hpp"
+#include "fixed_reply.hpp"
 #include "websocket_upgrade.hpp"
 
 namespace portus {
@@ -22,9 +25,18 @@ using Clock = std::chrono::steady_clock;
 const std::size_t kNoBufferLimit = static_cast<std::size_t>(-1);	//応答は 1 接続 1 つずつで、大きさはハンドラが決める
 const int kLingerMs = 2000;
 const int kAcceptRetryMs = 100;
+//drain の終わりに WebSocket が閉じ切ったかを見る間隔。WebSocket が閉じても HttpServer には知らせが来ないため見回る
+const int kDrainPollMs = 50;
 
 //Writing: 応答を送り切るまで読み止めて待つ (読まずに要求だけ送り続ける相手に応答を溜め込まない)
 enum class State { Head, Body, Handling, Writing, Closing };
+
+//ヘッダ部を読んだ後の進み方
+enum class HeadOutcome {
+	ReadBody,	//本文を受ける (ハンドラへ渡す、または読み捨ててから決まった応答を返す)
+	Next,		//応答済みで、同じ接続の次の要求へ進める
+	Stop,		//応答待ち、または接続を閉じる
+};
 
 struct Conn {
 	std::uint64_t id = 0;
@@ -34,13 +46,19 @@ struct Conn {
 	State state = State::Head;
 	RequestHead head;
 	std::string req_id;
-	std::size_t body_len = 0;
+	std::uint64_t content_length = 0;	//ヘッダ部の Content-Length
+	std::size_t body_len = 0;			//受ける (読み捨てる) 本文の残り
 	bool keep_alive = true;
 	bool receiving = false;	//要求の最初のバイトが届いたか
 	Clock::time_point deadline;
 	Clock::time_point started;
 	std::uint64_t sent_mark = 0;		//送信待ちがある間、最後に送信が進んだ時点の送信量と時刻
 	Clock::time_point sent_at;
+	//接続が閉じたら立てる。ハンドラの RequestContext::disconnected と同じもの
+	std::shared_ptr<std::atomic<bool>> disconnected = std::make_shared<std::atomic<bool>>(false);
+	std::shared_ptr<RequestContext> ctx;	//ヘッダ部の段階で一致したルートの文脈。本文を受け切ったらハンドラへ渡す
+	std::optional<Reply> reply_after_body;	//本文を読み捨ててから返す応答 (未一致・preflight)
+	bool drop_body = false;	//ハンドラへ本文を渡さないメソッド (GET など)。溜めずに読み捨ててからハンドラへ進む
 };
 
 bool has_body_method(const std::string& method) {
@@ -77,6 +95,14 @@ std::string serialize(const Reply& reply, const std::string& req_id, bool keep_a
 	return out;
 }
 
+//残りの本文を溜めずに読み捨てる。読み終えたら true
+bool discard_body(Conn& conn) {
+	const std::size_t take = std::min(conn.in.size(), conn.body_len);
+	conn.in.erase(0, take);
+	conn.body_len -= take;
+	return conn.body_len == 0;
+}
+
 }
 
 struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
@@ -96,11 +122,21 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 	std::uint64_t accept_timer = 0;
 	std::atomic<bool> closed{false};
 
+	//正常停止 (drain) の状態。ループスレッドだけが触る
+	bool draining = false;
+	bool drain_done = false;
+	bool in_shutdown = false;
+	std::uint64_t drain_timer = 0;
+	std::uint64_t drain_poll_timer = 0;
+	std::vector<std::function<void()>> drain_callbacks;
+
 	Impl(EventLoop& loop_, HttpServerOptions options_) : loop(loop_), options(std::move(options_)), log(options.log) {
 		if (options.websocket_upgrade && !detail::valid_websocket_upgrade_options(*options.websocket_upgrade)) {
 			throw std::invalid_argument("invalid WebSocket upgrade options");
 		}
-		router = std::make_shared<const Router>(std::move(options.routes));
+		if (options.cors) detail::validate_cors_options(*options.cors);
+		detail::validate_body_limits(options, options.routes);
+		router = std::make_shared<const Router>(std::move(options.routes), options.routing);
 		options.routes.clear();
 		if (options.worker_threads > 0) pool = std::make_unique<ThreadPool>(options.worker_threads, options.max_pending);
 	}
@@ -161,8 +197,12 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 			conn->tcp->set_on_data([weak, id](const char* data, std::size_t len) {
 				if (auto self = weak.lock()) self->on_data(id, data, len);
 			});
-			conn->tcp->set_on_close([weak, id] {
-				if (auto self = weak.lock()) self->conns.erase(id);
+			conn->tcp->set_on_close([weak, id, flag = conn->disconnected] {
+				flag->store(true);
+				auto self = weak.lock();
+				if (!self) return;
+				self->conns.erase(id);
+				self->check_drained();
 			});
 			conn->tcp->set_on_drain([weak, id] {
 				if (auto self = weak.lock()) self->on_drain(id);
@@ -181,7 +221,13 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 
 	void on_data(std::uint64_t id, const char* data, std::size_t len) {
 		std::shared_ptr<Conn> conn = find(id);
-		if (!conn || conn->state == State::Handling || conn->state == State::Writing || conn->state == State::Closing) return;
+		if (!conn || conn->state == State::Writing || conn->state == State::Closing) return;
+		if (conn->state == State::Handling) {
+			//watch_client_close で相手の切断を見るために読み続けている間に届いた続きの要求。取っておき、応答まで読み止める
+			conn->in.append(data, len);
+			conn->tcp->pause_read(true);
+			return;
+		}
 
 		if (!conn->receiving) {
 			conn->receiving = true;
@@ -216,7 +262,9 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 				}
 				conn->in.erase(0, consumed);
 				if (!accept_head(conn)) return;
-				if (options.websocket_upgrade && try_websocket_upgrade(conn, *options.websocket_upgrade)) return;
+				const HeadOutcome outcome = route_head(conn);
+				if (outcome == HeadOutcome::Stop) return;
+				if (outcome == HeadOutcome::Next) continue;
 				if (conn->body_len > 0 && header_has_token(conn->head.headers.get("expect"), "100-continue")) {
 					conn->tcp->write("HTTP/1.1 100 Continue\r\n\r\n");
 					if (conn->tcp->closed()) return;
@@ -224,7 +272,21 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 				conn->state = State::Body;
 			}
 
-			if (conn->state != State::Body || conn->in.size() < conn->body_len) return;
+			if (conn->state != State::Body) return;
+			if (conn->reply_after_body) {
+				if (!discard_body(*conn)) return;
+				Reply reply = std::move(*conn->reply_after_body);
+				conn->reply_after_body.reset();
+				if (!respond(conn, std::move(reply), "-")) return;
+				continue;
+			}
+			if (conn->drop_body) {
+				if (!discard_body(*conn)) return;
+				conn->drop_body = false;
+				if (!dispatch(conn, std::string())) return;
+				continue;
+			}
+			if (conn->in.size() < conn->body_len) return;
 			std::string body = conn->in.substr(0, conn->body_len);
 			conn->in.erase(0, conn->body_len);
 			if (!dispatch(conn, std::move(body))) return;	//応答待ち、または接続を閉じる
@@ -243,8 +305,8 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 			reject(conn, 411, "length required.");
 			return false;
 		}
-		std::uint64_t length = 0;
-		if (!parse_content_length(h, length)) {
+		conn->content_length = 0;
+		if (!parse_content_length(h, conn->content_length)) {
 			reject(conn, 400, "bad request.");
 			return false;
 		}
@@ -257,13 +319,99 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 				return false;
 			}
 		}
-		if (length > options.max_body_bytes) {
-			reject(conn, 413, "payload too large.");
-			return false;
-		}
-
-		conn->body_len = static_cast<std::size_t>(length);
+		conn->body_len = 0;
+		conn->drop_body = false;
 		return true;
+	}
+
+	//ルートを引き、本文を読む前に決まること (WebSocket・preflight・未一致・受付判定・本文上限) を片付ける
+	HeadOutcome route_head(const std::shared_ptr<Conn>& conn) {
+		const std::shared_ptr<const Router> table = current_router();
+		std::optional<RouteMatch> match = table->match(conn->head.method, conn->head.target);
+		const RouteDef* route = match ? match->def.get() : nullptr;
+
+		//WebSocket の切り替え要求と表に無い要求は受付判定を通らない。本文長を先に見る (shared-http-websocket.md の順)
+		const bool websocket = options.websocket_upgrade && detail::is_websocket_upgrade_target(conn->head, options.websocket_upgrade->path);
+		if (websocket || !match) {
+			if (exceeds_body_limit(*conn, route)) return reply_body_too_large(conn, route);
+			conn->body_len = static_cast<std::size_t>(conn->content_length);
+			if (websocket && try_websocket_upgrade(conn, *options.websocket_upgrade)) return HeadOutcome::Stop;
+		}
+		if (!match) {
+			//表に無いものは別のルートへ回さない。応答だけを決めておき、本文を読み捨ててから返す (接続は続けられる)
+			conn->reply_after_body = unmatched_reply(*table, conn->head);
+			return HeadOutcome::ReadBody;
+		}
+		return route_matched(conn, std::move(*match));
+	}
+
+	//表に一致した要求。受付判定 (認証・流量制限) を本文上限より先に行う (Node の requireAuth → レート制限 → bodyLimit の順)
+	//  どちらも本文を 1 バイトも溜めないうちに決まるので、順を入れ替えても受ける量は増えない
+	HeadOutcome route_matched(const std::shared_ptr<Conn>& conn, RouteMatch match) {
+		std::shared_ptr<RequestContext> ctx = make_context(*conn, std::move(match));
+		if (options.admit) {
+			std::optional<Reply> refused = run_admit(*ctx, conn->head);
+			if (conn->tcp->closed()) return HeadOutcome::Stop;
+			if (refused) return reply_before_body(conn, std::move(*refused), ctx->route->handler_name());
+		}
+		if (exceeds_body_limit(*conn, ctx->route.get())) return reply_body_too_large(conn, ctx->route.get());
+		conn->body_len = static_cast<std::size_t>(conn->content_length);
+		conn->drop_body = !has_body_method(ctx->method);
+		conn->ctx = std::move(ctx);
+		return HeadOutcome::ReadBody;
+	}
+
+	//Content-Length だけで判定する。本文は 1 バイトも溜めていない
+	bool exceeds_body_limit(const Conn& conn, const RouteDef* route) const {
+		return conn.content_length > detail::body_limit_for(options, route);
+	}
+
+	//本文上限を超えた要求への 413。ルートの差し替えが優先
+	HeadOutcome reply_body_too_large(const std::shared_ptr<Conn>& conn, const RouteDef* route) {
+		const HeadReplyBuilder& build = route && route->body_too_large ? route->body_too_large : options.body_too_large;
+		Reply reply = detail::build_fixed_reply(build, conn->head, detail::default_body_too_large(), log, "body_too_large");
+		return reply_before_body(conn, std::move(reply), route ? route->handler_name() : "-");
+	}
+
+	//表に一致しない要求への応答。CORS を受けるときは、表にあるパスへの OPTIONS に preflight で答える
+	Reply unmatched_reply(const Router& table, const RequestHead& head) const {
+		if (options.cors && head.method == "OPTIONS" && table.has_path(head.target)) return detail::cors_preflight(*options.cors, head.headers);
+		return detail::build_fixed_reply(options.not_found, head, detail::default_not_found(), log, "not_found");
+	}
+
+	//本文を読む前に返す。本文が届く途中なら読まずに接続を閉じる (本文の続きを次の要求と取り違えない)
+	HeadOutcome reply_before_body(const std::shared_ptr<Conn>& conn, Reply reply, const std::string& handler) {
+		if (conn->content_length > 0) conn->keep_alive = false;
+		return respond(conn, std::move(reply), handler) ? HeadOutcome::Next : HeadOutcome::Stop;
+	}
+
+	std::shared_ptr<RequestContext> make_context(const Conn& conn, RouteMatch match) const {
+		auto ctx = std::make_shared<RequestContext>();
+		ctx->req_id = conn.req_id;
+		ctx->method = conn.head.method;
+		ctx->path = path_of(conn.head.target);
+		ctx->target = conn.head.target;
+		ctx->remote_addr = conn.remote;
+		ctx->headers = conn.head.headers;
+		ctx->route = std::move(match.def);
+		ctx->params = std::move(match.params);
+		ctx->query = std::move(match.query);
+		ctx->raw_query = std::move(match.raw_query);
+		ctx->log = log.child("req", Json::object({ { "reqId", Json(ctx->req_id) } }));
+		ctx->disconnected = conn.disconnected;
+		return ctx;
+	}
+
+	//受付判定を呼ぶ。例外は内部エラーの応答にする
+	std::optional<Reply> run_admit(RequestContext& ctx, const RequestHead& head) const {
+		try {
+			return options.admit(ctx);
+		} catch (const std::exception& ex) {
+			log_failure(ctx, "admit failed", ctx.route->handler_name(), ex.what());
+		} catch (...) {
+			log_failure(ctx, "admit failed", ctx.route->handler_name(), "unknown exception");
+		}
+		return detail::build_fixed_reply(options.internal_error, head, detail::default_internal_error(), log, "internal_error");
 	}
 
 	bool try_websocket_upgrade(const std::shared_ptr<Conn>& conn, const WebSocketUpgradeOptions& ws) {
@@ -271,6 +419,11 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		if (disposition == detail::UpgradeDisposition::Http) return false;
 		if (disposition == detail::UpgradeDisposition::BadRequest) {
 			reject(conn, 400, "invalid websocket upgrade.");
+			return true;
+		}
+		if (draining) {
+			//停止中は新しい WebSocket を受けない。1001 を送った後に増えると、drain がそれを待って期限まで終わらない
+			reject(conn, 503, "server shutting down.");
 			return true;
 		}
 
@@ -295,6 +448,7 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		} catch (...) {
 			tcp->close();
 		}
+		check_drained();
 		return true;
 	}
 
@@ -319,41 +473,32 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		});
 	}
 
-	//例外を 500 に変えてパイプラインを実行する
+	//例外を内部エラーの応答に変えてパイプラインを実行する
 	Reply run_guarded(RequestContext& ctx, const std::string& handler) const {
 		try {
 			return run_pipeline(ctx, 0);
 		} catch (const std::exception& ex) {
-			log_failure(ctx, handler, ex.what());
+			log_failure(ctx, "handler failed", handler, ex.what());
 		} catch (...) {
-			log_failure(ctx, handler, "unknown exception");
+			log_failure(ctx, "handler failed", handler, "unknown exception");
 		}
-		return text("internal error.", 500);
+		RequestHead head;
+		head.method = ctx.method;
+		head.target = ctx.target;
+		head.headers = ctx.headers;
+		return detail::build_fixed_reply(options.internal_error, head, detail::default_internal_error(), log, "internal_error");
 	}
 
 	//戻り値: 応答まで済んで、同じ接続の次の要求へ進めるか
 	bool dispatch(const std::shared_ptr<Conn>& conn, std::string body) {
 		conn->state = State::Handling;
-		conn->tcp->pause_read(true);
+		//相手の切断を見るときは読み続ける。先読み済みの要求があれば、それ以上は溜めないように読み止める
+		if (!options.watch_client_close || !conn->in.empty()) conn->tcp->pause_read(true);
 
-		const std::string path = path_of(conn->head.target);
-		std::optional<RouteMatch> match = current_router()->match(conn->head.method, conn->head.target);
-		if (!match) return respond(conn, text("not found.", 404), "-");
-
-		auto ctx = std::make_shared<RequestContext>();
-		ctx->req_id = conn->req_id;
-		ctx->method = conn->head.method;
-		ctx->path = path;
-		ctx->remote_addr = conn->remote;
-		ctx->headers = conn->head.headers;
-		ctx->route = match->def;
-		ctx->params = std::move(match->params);
-		ctx->query = std::move(match->query);
-		ctx->raw_query = std::move(match->raw_query);
+		std::shared_ptr<RequestContext> ctx = std::move(conn->ctx);
 		if (has_body_method(ctx->method)) ctx->body = std::move(body);
-		ctx->log = log.child("req", Json::object({ { "reqId", Json(ctx->req_id) } }));
 
-		const std::string handler = match->def->handler_name();
+		const std::string handler = ctx->route->handler_name();
 		//ワーカー無し: ループスレッドでそのまま実行する (ハンドラがブロックしない前提の構成)
 		if (!pool) {
 			merge_request_body(*ctx);
@@ -378,29 +523,46 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 	}
 
 	static void merge_request_body(RequestContext& ctx) {
-		if (!ctx.body.empty()) merge_body(ctx.query, ctx.body, ctx.params);
+		if (!ctx.body.empty() && ctx.route->should_merge_body) merge_body(ctx.query, ctx.body, ctx.params);
 	}
 
-	void log_failure(const RequestContext& ctx, const std::string& handler, const std::string& what) const {
-		log.error("handler failed", Json::object({
+	void log_failure(const RequestContext& ctx, std::string_view msg, const std::string& handler, const std::string& what) const {
+		log.error(msg, Json::object({
 			{ "reqId", Json(ctx.req_id) }, { "method", Json(ctx.method) }, { "path", Json(ctx.path) }, { "handler", Json(handler) }, { "err", Json(what) },
 		}));
 	}
 
 	//--- 応答 ---
 
+	void with_cors(Reply& reply) const {
+		if (options.cors) detail::add_cors_headers(*options.cors, reply.headers);
+	}
+
+	//応答をバイト列にする。ヘッダが不正なら内部エラーの応答に、それも不正なら既定の 500 に差し替える (reply も差し替える)
+	std::string encode(const Conn& conn, Reply& reply, bool keep, bool head_only, const std::string& handler) const {
+		with_cors(reply);
+		try {
+			return serialize(reply, conn.req_id, keep, head_only);
+		} catch (const std::exception& ex) {
+			log.error("handler failed", Json::object({ { "reqId", Json(conn.req_id) }, { "handler", Json(handler) }, { "err", Json(ex.what()) } }));
+		}
+		reply = detail::build_fixed_reply(options.internal_error, conn.head, detail::default_internal_error(), log, "internal_error");
+		with_cors(reply);
+		try {
+			return serialize(reply, conn.req_id, keep, head_only);
+		} catch (const std::exception& ex) {
+			log.error("reply builder failed", Json::object({ { "hook", Json("internal_error") }, { "err", Json(ex.what()) } }));
+		}
+		reply = detail::default_internal_error();
+		with_cors(reply);
+		return serialize(reply, conn.req_id, keep, head_only);
+	}
+
 	//戻り値: 接続を続け、次の要求を待つ状態に戻したか
 	bool respond(const std::shared_ptr<Conn>& conn, Reply reply, const std::string& handler) {
-		const bool keep = conn->keep_alive && !closed;
+		const bool keep = conn->keep_alive && !closed && !draining;
 		const bool head_only = conn->head.method == "HEAD";
-		std::string bytes;
-		try {
-			bytes = serialize(reply, conn->req_id, keep, head_only);
-		} catch (const std::exception& ex) {
-			log.error("handler failed", Json::object({ { "reqId", Json(conn->req_id) }, { "handler", Json(handler) }, { "err", Json(ex.what()) } }));
-			reply = text("internal error.", 500);
-			bytes = serialize(reply, conn->req_id, keep, head_only);
-		}
+		const std::string bytes = encode(*conn, reply, keep, head_only, handler);
 		access_log(*conn, handler, reply.status);
 		conn->tcp->write(bytes);
 		if (conn->tcp->closed()) return false;
@@ -412,6 +574,7 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		if (conn->tcp->buffered() > 0) {
 			//送り切るまで次の要求は読まない。続きは on_drain から
 			conn->state = State::Writing;
+			conn->tcp->pause_read(true);
 			mark_sent(*conn);
 			return false;
 		}
@@ -435,6 +598,11 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 			return;
 		}
 		if (conn->state != State::Writing) return;
+		if (draining) {
+			//停止中は次の要求を待たない。送り切った応答が相手に届くよう、閉じる前に少し待つ
+			linger(conn);
+			return;
+		}
 		wait_next(conn);
 		process(conn);	//送り切るのを待つ間に届いていた (先読み済みの) 要求を進める
 	}
@@ -444,10 +612,12 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		conn.sent_at = Clock::now();
 	}
 
-	//要求を最後まで読まずに返す応答 (400 / 411 / 413 / 421 / 431)。接続は続けない
+	//要求を最後まで読まずに返す応答 (400 / 411 / 421 / 431 など)。接続は続けない
 	void reject(const std::shared_ptr<Conn>& conn, int status, const char* message) {
 		conn->keep_alive = false;
-		std::string bytes = serialize(text(message, status), conn->req_id, false, false);
+		Reply reply = text(message, status);
+		with_cors(reply);
+		std::string bytes = serialize(reply, conn->req_id, false, false);
 		access_log(*conn, "-", status);
 		conn->tcp->write(bytes);
 		if (!conn->tcp->closed()) linger(conn);
@@ -490,22 +660,100 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		for (const auto& conn : expired) conn->tcp->close();
 	}
 
-	void shutdown() {
+	//--- 停止 ---
+
+	void stop_listening() {
 		if (listener != kInvalidSocket) {
 			loop.remove(listener);
 			close_socket(listener);
 			listener = kInvalidSocket;
 		}
-		if (sweep_timer) loop.cancel_timer(sweep_timer);
-		sweep_timer = 0;
 		if (accept_timer) loop.cancel_timer(accept_timer);
 		accept_timer = 0;
+	}
+
+	//全てをすぐ閉じる。close と、drain の終わり (接続が尽きた・期限が来た) から呼ぶ
+	void shutdown() {
+		if (in_shutdown) return;	//接続を閉じた通知 (check_drained) から入り直さない
+		in_shutdown = true;
+		stop_listening();
+		if (sweep_timer) loop.cancel_timer(sweep_timer);
+		sweep_timer = 0;
+		if (drain_timer) loop.cancel_timer(drain_timer);
+		drain_timer = 0;
+		if (drain_poll_timer) loop.cancel_timer(drain_poll_timer);
+		drain_poll_timer = 0;
 
 		std::vector<std::shared_ptr<Conn>> all;
 		for (const auto& kv : conns) all.push_back(kv.second);
 		for (const auto& conn : all) conn->tcp->close();
 		conns.clear();
 		upgraded.close();
+		in_shutdown = false;
+
+		if (draining && !drain_done) {
+			drain_done = true;
+			deliver_drained();
+		}
+	}
+
+	void start_drain(int timeout_ms, std::function<void()> on_drained) {
+		if (on_drained) drain_callbacks.push_back(std::move(on_drained));
+		if (closed.load() || drain_done) {
+			deliver_drained();
+			return;
+		}
+		if (draining) return;	//2 回目以降は最初の期限のまま、終わりの知らせだけ足す
+		draining = true;
+		stop_listening();
+
+		std::weak_ptr<Impl> weak = shared_from_this();
+		drain_timer = loop.set_timer(timeout_ms > 0 ? timeout_ms : 0, [weak] {
+			auto self = weak.lock();
+			if (!self) return;
+			self->drain_timer = 0;
+			self->log.warn("http drain timed out", Json::object({
+				{ "open", Json(self->conns.size()) }, { "websockets", Json(self->upgraded.live_count()) },
+			}));
+			self->shutdown();
+		});
+		upgraded.going_away();
+
+		//次の要求を待っているだけの接続はすぐ閉じる。受信中・処理中・送信中のものは応答まで待つ
+		std::vector<std::shared_ptr<Conn>> idle;
+		for (const auto& kv : conns) {
+			if (kv.second->state == State::Head && !kv.second->receiving) idle.push_back(kv.second);
+		}
+		for (const auto& conn : idle) conn->tcp->close();
+		check_drained();
+	}
+
+	//HTTP の接続と WebSocket が尽きたら終える。WebSocket は 1001 の閉じる手順が済むまで待つ
+	//  (同じ回で閉じると、送信待ちの 1001 を捨てたり、未読の受信が残ったソケットを RST で閉じたりする)
+	void check_drained() {
+		if (!draining || drain_done || in_shutdown || !conns.empty()) return;
+		if (upgraded.live_count() == 0) {
+			shutdown();
+			return;
+		}
+		if (drain_poll_timer) return;
+		std::weak_ptr<Impl> weak = shared_from_this();
+		drain_poll_timer = loop.set_timer(kDrainPollMs, [weak] {
+			if (auto self = weak.lock()) self->check_drained();
+		}, true);
+	}
+
+	//終わりを知らせる。接続を閉じている最中に呼び出し側のコードを走らせないよう、ループの次の回に回す
+	//  ループが動いていなければ呼び出したスレッドでそのまま呼ぶ
+	void deliver_drained() {
+		std::vector<std::function<void()>> callbacks;
+		callbacks.swap(drain_callbacks);
+		if (callbacks.empty()) return;
+		auto run = [callbacks] {
+			for (const auto& cb : callbacks) cb();
+		};
+		if (loop.in_loop_thread()) loop.post(run);
+		else run();
 	}
 };
 
@@ -531,13 +779,19 @@ int HttpServer::listen(int port, const std::string& host) {
 }
 
 void HttpServer::set_routes(std::vector<RouteDef> routes) {
-	auto next = std::make_shared<const Router>(std::move(routes));
+	detail::validate_body_limits(impl_->options, routes);
+	auto next = std::make_shared<const Router>(std::move(routes), impl_->options.routing);
 	std::lock_guard<std::mutex> lock(impl_->router_mu);
 	impl_->router = std::move(next);
 }
 
 std::vector<RouteDef> HttpServer::routes() const {
 	return impl_->current_router()->list();
+}
+
+void HttpServer::drain(int timeout_ms, std::function<void()> on_drained) {
+	std::shared_ptr<Impl> impl = impl_;
+	impl->loop.dispatch([impl, timeout_ms, on_drained] { impl->start_drain(timeout_ms, on_drained); });
 }
 
 void HttpServer::close() {

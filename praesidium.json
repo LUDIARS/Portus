@@ -436,9 +436,7 @@
         "_WIN32_WINNT=0x0A00",
         "_CRT_SECURE_NO_WARNINGS"
       ],
-      "packages": [
-        "odeum-openssl-3"
-      ]
+      "packages": ["odeum-openssl-3", "lorica"]
     },
     {
       "file": "cpp/src/http/server.cpp",
@@ -1166,6 +1164,61 @@
     },
     {
       "file": "cpp/tests/http_static_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/core/stop_signal.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/body_limit.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/cors.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/src/http/fixed_reply.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/query.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/http_routing_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/server_drain_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/server_options_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/stop_signal_test.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/tests"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]

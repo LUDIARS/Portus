@@ -78,6 +78,9 @@
     },
     {
       "pathPattern": "(^|/)spec/feature/file-follow\\.md$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/(include/portus/stop_signal\\.hpp|tests/stop_signal_test\\.cpp)$"
     }
   ]
 }

@@ -40,6 +40,7 @@ add_library(portus STATIC
 	src/core/env.cpp
 	src/core/file_follow.cpp
 	src/core/follow_file.cpp
+	src/core/stop_signal.cpp
 	src/log/record.cpp
 	src/log/format.cpp
 	src/log/sink.cpp
@@ -48,6 +49,10 @@ add_library(portus STATIC
 	src/http/message.cpp
 	src/http/reply.cpp
 	src/http/body.cpp
+	src/http/query.cpp
+	src/http/cors.cpp
+	src/http/body_limit.cpp
+	src/http/fixed_reply.cpp
 	src/http/router.cpp
 	src/http/server.cpp
 	src/http/websocket_upgrade.cpp
@@ -162,6 +167,10 @@ if(PORTUS_BUILD_TESTS)
 		tests/http_static_test.cpp
 		tests/server_test.cpp
 		tests/tls_test.cpp
+		tests/http_routing_test.cpp
+		tests/server_options_test.cpp
+		tests/server_drain_test.cpp
+		tests/stop_signal_test.cpp
 		tests/ws_test.cpp
 		tests/ws_client_test.cpp
 		tests/http_websocket_test.cpp

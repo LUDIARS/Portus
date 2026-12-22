@@ -2,6 +2,7 @@
 //HTTP/1.1 のヘッダ部の解析 (サーバの要求行・クライアントの状態行)。上限と文字種を厳しく見る
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -17,6 +18,8 @@ public:
 	void add(std::string_view name, std::string_view value);
 	const std::string* find(std::string_view lower_name) const;	//最初の 1 つ。無ければ nullptr
 	std::string get(std::string_view lower_name, const std::string& fallback = "") const;
+	//同名ヘッダを届いた順に ", " で連結した値 (Fetch API の Headers.get と同じ)。1 つも無ければ nullopt
+	std::optional<std::string> combined(std::string_view lower_name) const;
 	std::size_t count(std::string_view lower_name) const;
 	const std::vector<std::pair<std::string, std::string>>& all() const { return items_; }
 

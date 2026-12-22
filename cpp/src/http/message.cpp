@@ -20,6 +20,20 @@ std::string Headers::get(std::string_view lower_name, const std::string& fallbac
 	return v ? *v : fallback;
 }
 
+std::optional<std::string> Headers::combined(std::string_view lower_name) const {
+	//要求のヘッダ部は max_header_bytes 以内なので、連結した長さもその範囲に収まる
+	std::optional<std::string> out;
+	for (const auto& kv : items_) {
+		if (kv.first != lower_name) continue;
+		if (!out) {
+			out = kv.second;
+			continue;
+		}
+		out->append(", ").append(kv.second);
+	}
+	return out;
+}
+
 std::size_t Headers::count(std::string_view lower_name) const {
 	std::size_t n = 0;
 	for (const auto& kv : items_) {

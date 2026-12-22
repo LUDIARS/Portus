@@ -36,6 +36,12 @@
     },
     {
       "pathPattern": "(^|/)cpp/tests/http_(?:static|cookie|multipart)_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/(?:http_routing|server_options|server_drain)_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/http-server-routing\\.md$"
     }
   ]
 }

@@ -24,11 +24,12 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 
 | ヘッダ | 中身 | TypeScript 版 |
 |---|---|---|
-| `portus/http.hpp` | 表駆動ルータ、HTTP/1.1 サーバ、ミドルウェア、ボディ上限 | `http` |
+| `portus/http.hpp` | 表駆動ルータ、HTTP/1.1 サーバ、ミドルウェア、ボディ上限。選択式で厳密なパス照合・HEAD・`{name:*}`・ルートごとの本文上限と受付判定・404/413/500 の差し替え・CORS・切断の印・正常停止 ([仕様](../spec/feature/http-server-routing.md)) | `http` |
 | `portus/tls.hpp` | TLS の待ち受け (HTTPS / wss のサーバ側) | (Node の `https`) |
 | `portus/http_static.hpp` | [静的配信](../spec/feature/http-content.md)。起動時に列挙したファイルごとの GET/HEAD ルート、MIME 表、`Last-Modified`、単一 `Range`。ディスクを同期で読むので `worker_threads` は 1 以上で使う | なし |
 | `portus/http_cookie.hpp` | [Cookie](../spec/feature/http-content.md) の解析と `Set-Cookie`・削除の組み立て (hono/cookie と同じ規則) | なし |
 | `portus/http_multipart.hpp` | [multipart/form-data](../spec/feature/http-content.md) の解析。部分数・ヘッダ部・値長に上限、Lorica の `input_budget` に計上、ファイルは本文内の範囲 | なし |
+| `portus/stop_signal.hpp` | 停止の合図 (SIGINT / SIGTERM、Windows のコンソール制御) を 1 回だけイベントループへ渡す ([仕様](../spec/feature/http-server-routing.md)) | なし |
 | `portus/ws.hpp` | WebSocket サーバ / クライアント (RFC 6455)。クライアントは[サブプロトコル・追加ヘッダ・接続の期限](../spec/feature/net-cancel-ws-protocol.md)を指定できる | `ws` |
 | `portus/push.hpp` | Web Push 送信 (VAPID + aes128gcm) | `push` |
 | `portus/aws.hpp` | SigV4 署名、S3 PutObject、認証情報チェーン | `aws` |
@@ -125,6 +126,8 @@ loop.run();
 | キー | `__proto__` `constructor` `prototype` は取り込まない (応答を受ける JS 側の保護) |
 
 `allowed_hosts` と WebSocket の `allowed_origins` は既定では空 (検査なし) で、TypeScript 版と同じ動きになる。**ブラウザのある PC で動かすローカルサービスでは両方を設定する。** 設定しないと、悪意のあるページから `127.0.0.1` のサービスを呼べる (DNS リバインディング / Cross-Site WebSocket Hijacking)。
+
+選択式の動作 (既定は上のとおり): `routing.strict_paths` (末尾スラッシュを区別)、`routing.head_uses_get`、表の最後の区切りの `{name:*}` (0 個以上の残りを受け取ったまま受ける)、`RouteDef::with_body_limit` (本文を読む前の 413 と応答の差し替え。`max_route_body_bytes` まで上げられ、上限を書かない経路は `max_body_bytes` のまま)、`admit` (本文上限より先に呼ぶ受付判定)、`not_found` / `body_too_large` / `internal_error` (応答の差し替え。別のルートへは回さない)、`cors`、`watch_client_close`、`ctx.target` / `ctx.query_first`、`Headers::combined`。待ち受けは `listen(port, "0.0.0.0")` で全 IPv4、`"::"` で IPv6 と IPv4 の両方。正常停止は `HttpServer::drain` と `StopSignal`。詳細は [HTTP サーバーの照合・本文上限・応答の差し替え・正常停止](../spec/feature/http-server-routing.md)。
 
 ## HTTPS (TLS の待ち受け)
 

@@ -175,6 +175,12 @@ Listener listen_tcp(const std::string& host, int port, int backlog) {
 #else
 	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
 #endif
+	//"::" で IPv4 も受ける (デュアルスタック)。既定は OS で違う (Linux は多くが 0、Windows は 1) ので明示する
+	//  特定の IPv6 アドレス ("::1" など) では、そのアドレス以外を受けることはない
+	if (addr.family == AF_INET6) {
+		int v6only = 0;
+		setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&v6only), sizeof(v6only));
+	}
 
 	if (::bind(fd, reinterpret_cast<const struct sockaddr*>(addr.data), addr.len) != 0 || ::listen(fd, backlog) != 0) {
 		close_socket(static_cast<socket_t>(fd));

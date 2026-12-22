@@ -24,11 +24,13 @@ static bool has_token(const Headers& headers, std::string_view name, std::string
 	return false;
 }
 
-UpgradeDisposition inspect_websocket_upgrade(const RequestHead& head, std::string_view path, std::size_t body_length) {
+bool is_websocket_upgrade_target(const RequestHead& head, std::string_view path) {
 	const std::string_view target = head.target;
-	if (target.substr(0, target.find('?')) != path || !has_token(head.headers, "upgrade", "websocket")) {
-		return UpgradeDisposition::Http;
-	}
+	return target.substr(0, target.find('?')) == path && has_token(head.headers, "upgrade", "websocket");
+}
+
+UpgradeDisposition inspect_websocket_upgrade(const RequestHead& head, std::string_view path, std::size_t body_length) {
+	if (!is_websocket_upgrade_target(head, path)) return UpgradeDisposition::Http;
 	if (head.minor_version != 1 || body_length != 0 || head.headers.count("origin") > 1
 		|| head.headers.count("sec-websocket-version") != 1 || has_token(head.headers, "connection", "close")
 		|| validate_upgrade(head.method, head.headers)) {
@@ -58,6 +60,12 @@ void UpgradedWebSockets::adopt(EventLoop& loop, const WebSocketUpgradeOptions& o
 
 	options.on_connection(ws, head, authorization);
 	ws->receive(unread);
+}
+
+void UpgradedWebSockets::going_away() {
+	for (const auto& weak : sockets_) {
+		if (auto ws = weak.lock()) ws->close(1001, "server shutting down");
+	}
 }
 
 void UpgradedWebSockets::close() {
