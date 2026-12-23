@@ -54,6 +54,7 @@ add_library(portus STATIC
 	src/text/utf8_decode.cpp
 	src/text/ecma_space.cpp
 	src/text/js_number.cpp
+	src/text/markup.cpp
 	src/paseto/token.cpp
 	src/paseto/claims.cpp
 	src/paseto/verify.cpp
@@ -217,7 +218,8 @@ if(PORTUS_BUILD_TESTS)
 	)
 	# augur/contract_runtime.hpp の inline 関数 (mtime_ms・utf8_path) は機能検査マクロで本体が変わる。
 	# libportus (C++23) と同じ実行ファイルへ入れる TU は libportus と同じ標準で読み、定義を 1 つにする (ODR)。
-	add_library(portus_tests_cxx23 OBJECT tests/augur_runtime_test.cpp)
+	# portus/markup.hpp は C++20 以降が要るので、そのテストもここに置く。
+	add_library(portus_tests_cxx23 OBJECT tests/augur_runtime_test.cpp tests/markup_test.cpp)
 	target_compile_features(portus_tests_cxx23 PRIVATE cxx_std_23)
 	target_link_libraries(portus_tests_cxx23 PRIVATE portus)
 	lorica_harden_target(portus_tests_cxx23)

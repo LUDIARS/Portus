@@ -28,6 +28,7 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/tls.hpp` | TLS の待ち受け (HTTPS / wss のサーバ側) | (Node の `https`) |
 | `portus/http_static.hpp` | [静的配信](../spec/feature/http-content.md)。起動時に列挙したファイルごとの GET/HEAD ルート、MIME 表、`Last-Modified`、単一 `Range`。ディスクを同期で読むので `worker_threads` は 1 以上で使う | なし |
 | `portus/http_cookie.hpp` | [Cookie](../spec/feature/http-content.md) の解析と `Set-Cookie`・削除の組み立て (hono/cookie と同じ規則) | なし |
+| `portus/markup.hpp` | [HTML の組み立て](../spec/feature/html-markup.md)。ひな形をコンパイル時に検査し、値を本文・属性・アドレスのどこに入るかに合わせてエスケープする。C++20 以降が要る | なし |
 | `portus/http_multipart.hpp` | [multipart/form-data](../spec/feature/http-content.md) の解析。部分数・ヘッダ部・値長に上限、Lorica の `input_budget` に計上、ファイルは本文内の範囲 | なし |
 | `portus/stop_signal.hpp` | 停止の合図 (SIGINT / SIGTERM、Windows のコンソール制御) を 1 回だけイベントループへ渡す ([仕様](../spec/feature/http-server-routing.md)) | なし |
 | `portus/ws.hpp` | WebSocket サーバ / クライアント (RFC 6455)。クライアントは[サブプロトコル・追加ヘッダ・接続の期限](../spec/feature/net-cancel-ws-protocol.md)を指定できる | `ws` |
