@@ -1301,6 +1301,12 @@
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
     },
     {
+      "file": "cpp/tests/markup_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
       "file": "cpp/tests/augur_runtime_test.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/tests"],
@@ -1408,6 +1414,12 @@
     },
     {
       "file": "cpp/src/paseto/verify.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/text/markup.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/src/paging"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
