@@ -95,6 +95,7 @@ struct RequestContext {
 	std::string path;				//クエリを除いたパス。パーセント復号しない
 	std::string target;				//要求行のターゲット (パス + クエリ) を受け取ったまま。署名の対象などに使う
 	std::string remote_addr;
+	std::string local_addr;			//接続を受けたこちら側のアドレス。複数のネットワークに居るホストで、どこから届いたかを見分ける。取れなければ空
 	Headers headers;
 	std::shared_ptr<const RouteDef> route;
 	Json params = Json::object();	//パス変数だけ

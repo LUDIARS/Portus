@@ -74,6 +74,28 @@ void send_all(socket_t fd, const std::string& data) {
 	}
 }
 
+//host へつないで 1 往復する。つなげない環境では nullopt
+std::optional<std::string> raw_exchange_at(const std::string& host, int port, const std::string& data) {
+	socket_t fd = kInvalidSocket;
+	try {
+		fd = connect_tcp(host, port, 1000);
+	} catch (const std::runtime_error&) {
+		return std::nullopt;
+	}
+	send_all(fd, data);
+	std::string raw;
+	char buf[4096];
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+	while (std::chrono::steady_clock::now() < deadline) {
+		const long n = socket_recv(fd, buf, sizeof(buf));
+		if (n > 0) raw.append(buf, static_cast<std::size_t>(n));
+		else if (n == 0 || !last_error_would_block()) break;
+		else wait_socket(fd, kRead, 50);
+	}
+	close_socket(fd);
+	return raw;
+}
+
 std::string request_line(const std::string& method, const std::string& target, const std::string& headers = "", const std::string& body = "") {
 	std::string out = method + " " + target + " HTTP/1.1\r\nHost: x\r\nConnection: close\r\n" + headers;
 	if (!body.empty()) out += "Content-Length: " + std::to_string(body.size()) + "\r\n";
@@ -541,6 +563,17 @@ TEST(server_disconnect_on_close, "サーバ: 既定でも、サーバーが接�
 	CHECK(ms < 2500);
 }
 
+TEST(server_local_addr, "サーバ: ctx.local_addr は、接続を受けたこちら側のアドレスになる") {
+	HttpServerOptions options;
+	options.routes = { { "GET", "/addr", [](RequestContext& ctx) -> Reply { return ctx.local_addr; } } };
+	Server s(std::move(options), "0.0.0.0");
+	CHECK_EQ(body_of(s.raw(request_line("GET", "/addr"))), "127.0.0.1");
+
+	//同じ待ち受けへ別のアドレスで届く (127.0.0.0/8 の残りを使えない環境では確かめられない)
+	const auto other = raw_exchange_at("127.0.0.2", s.port, request_line("GET", "/addr"));
+	if (other) CHECK_EQ(body_of(*other), "127.0.0.2");
+}
+
 TEST(server_listen_any, "サーバ: \"0.0.0.0\" は全 IPv4、\"::\" は IPv4 も受けるデュアルスタックで待ち受ける") {
 	const auto make_options = [] {
 		HttpServerOptions options;
@@ -563,25 +596,10 @@ TEST(server_listen_any, "サーバ: \"0.0.0.0\" は全 IPv4、\"::\" は IPv4 �
 	CHECK_EQ(status_of(mapped), "HTTP/1.1 200");
 	CHECK(body_of(mapped) == "::ffff:127.0.0.1" || body_of(mapped) == "127.0.0.1");
 
-	socket_t fd = kInvalidSocket;
-	try {
-		fd = connect_tcp("::1", v6->port, 1000);
-	} catch (const std::runtime_error&) {
-		return;	//IPv6 のループバックが無い環境
-	}
-	send_all(fd, request_line("GET", "/addr"));
-	std::string raw;
-	char buf[4096];
-	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-	while (std::chrono::steady_clock::now() < deadline) {
-		const long n = socket_recv(fd, buf, sizeof(buf));
-		if (n > 0) raw.append(buf, static_cast<std::size_t>(n));
-		else if (n == 0 || !last_error_would_block()) break;
-		else wait_socket(fd, kRead, 50);
-	}
-	close_socket(fd);
-	CHECK_EQ(status_of(raw), "HTTP/1.1 200");
-	CHECK_EQ(body_of(raw), "::1");
+	const auto via_v6 = raw_exchange_at("::1", v6->port, request_line("GET", "/addr"));
+	if (!via_v6) return;	//IPv6 のループバックが無い環境
+	CHECK_EQ(status_of(*via_v6), "HTTP/1.1 200");
+	CHECK_EQ(body_of(*via_v6), "::1");
 }
 
 TEST(server_head_rejection, "サーバ: 想定外の Host の HEAD には、421 を本文なしで返す") {

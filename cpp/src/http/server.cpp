@@ -42,6 +42,7 @@ struct Conn {
 	std::uint64_t id = 0;
 	std::shared_ptr<TcpConn> tcp;
 	std::string remote;
+	std::string local;
 	std::string in;
 	State state = State::Head;
 	RequestHead head;
@@ -187,6 +188,7 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 			auto conn = std::make_shared<Conn>();
 			conn->id = next_id++;
 			conn->remote = peer;
+			conn->local = local_address(fd);
 			conn->deadline = Clock::now() + std::chrono::milliseconds(options.request_timeout_ms);
 			conn->tcp = std::make_shared<TcpConn>(loop, fd, kNoBufferLimit);
 			if (options.tls) {
@@ -402,6 +404,7 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 		ctx->path = path_of(conn.head.target);
 		ctx->target = conn.head.target;
 		ctx->remote_addr = conn.remote;
+		ctx->local_addr = conn.local;
 		ctx->headers = conn.head.headers;
 		ctx->route = std::move(match.def);
 		ctx->params = std::move(match.params);

@@ -194,17 +194,26 @@ Listener listen_tcp(const std::string& host, int port, int backlog) {
 	return l;
 }
 
+static std::string numeric_address(const struct sockaddr_storage& ss, socklen_t len) {
+	char host[64] = "";
+	getnameinfo(reinterpret_cast<const struct sockaddr*>(&ss), len, host, sizeof(host), nullptr, 0, NI_NUMERICHOST);
+	return host;
+}
+
+std::string local_address(socket_t fd) {
+	struct sockaddr_storage ss;
+	socklen_t len = sizeof(ss);
+	if (getsockname(static_cast<native_t>(fd), reinterpret_cast<struct sockaddr*>(&ss), &len) != 0) return "";
+	return numeric_address(ss, len);
+}
+
 socket_t accept_tcp(socket_t listener, std::string* peer) {
 	struct sockaddr_storage ss;
 	socklen_t len = sizeof(ss);
 	native_t fd = ::accept(static_cast<native_t>(listener), reinterpret_cast<struct sockaddr*>(&ss), &len);
 	if (static_cast<socket_t>(fd) == kInvalidSocket) return kInvalidSocket;
 
-	if (peer) {
-		char host[64] = "";
-		getnameinfo(reinterpret_cast<struct sockaddr*>(&ss), len, host, sizeof(host), nullptr, 0, NI_NUMERICHOST);
-		*peer = host;
-	}
+	if (peer) *peer = numeric_address(ss, len);
 	set_nonblocking(static_cast<socket_t>(fd));
 	set_nodelay(static_cast<socket_t>(fd));
 	return static_cast<socket_t>(fd);
