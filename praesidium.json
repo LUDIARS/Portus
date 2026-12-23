@@ -1358,6 +1358,94 @@
       "includes": ["cpp/include", "cpp/tests"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
       "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/src/paseto/claims.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/paseto/key_refresher.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/paseto/key_ring.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/paseto/key_set.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/paseto/token.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/src/paseto/verify.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/text/ecma_space.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/text/iso8601.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/text/js_number.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/text/utf8_decode.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/paging"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica"]
+    },
+    {
+      "file": "cpp/tests/crypto_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/tests/paseto_refresh_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/paseto_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/tests/text_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
     }
   ]
 }

@@ -78,4 +78,90 @@ bool base64_decode(std::string_view text, std::string& out) {
 	return true;
 }
 
+std::string base64_decode_lenient(std::string_view text) {
+	std::string out;
+	out.reserve(text.size() / 4 * 3 + 2);
+	unsigned acc = 0;
+	int count = 0;	//今の 4 文字の組に入った有効文字の数
+	for (const char c : text) {
+		if (c == '=') break;	//Node は '=' に出会った所で読むのをやめる (後ろに続く文字は見ない)
+		const int v = sextet(c);
+		if (v < 0) continue;	//不明な文字は読み飛ばす (Node と同じ。拒否はしない)
+		acc = (acc << 6) | static_cast<unsigned>(v);
+		if (++count == 4) {
+			out.push_back(static_cast<char>((acc >> 16) & 0xFF));
+			out.push_back(static_cast<char>((acc >> 8) & 0xFF));
+			out.push_back(static_cast<char>(acc & 0xFF));
+			acc = 0;
+			count = 0;
+		}
+	}
+	if (count == 2) {
+		out.push_back(static_cast<char>((acc >> 4) & 0xFF));
+	} else if (count == 3) {
+		out.push_back(static_cast<char>((acc >> 10) & 0xFF));
+		out.push_back(static_cast<char>((acc >> 2) & 0xFF));
+	}
+	return out;
+}
+
+//base64url のアルファベットだけの 6 ビット値。標準のアルファベットの '+' '/' は不正
+static int url_sextet(char c) {
+	if (c >= 'A' && c <= 'Z') return c - 'A';
+	if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+	if (c >= '0' && c <= '9') return c - '0' + 52;
+	if (c == '-') return 62;
+	if (c == '_') return 63;
+	return -1;
+}
+
+//端数の文字に余ったビットが立っていれば正規形ではない
+static bool decode_url_strict(std::string_view text, std::string& out) {
+	if (text.size() % 4 == 1) return false;
+	out.reserve(text.size() / 4 * 3 + 2);
+	unsigned acc = 0;
+	int bits = 0;
+	for (const char c : text) {
+		const int v = url_sextet(c);
+		if (v < 0) return false;
+		acc = ((acc << 6) | static_cast<unsigned>(v)) & 0xFFFF;
+		bits += 6;
+		if (bits >= 8) {
+			bits -= 8;
+			out.push_back(static_cast<char>((acc >> bits) & 0xFF));
+		}
+	}
+	return (acc & ((1u << bits) - 1)) == 0;
+}
+
+bool base64url_decode_strict(std::string_view text, std::string& out) {
+	out.clear();
+	if (decode_url_strict(text, out)) return true;
+	out.clear();
+	return false;
+}
+
+static int hex_digit(char c) {
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+}
+
+bool hex_decode(std::string_view text, std::string& out) {
+	out.clear();
+	if (text.size() % 2 != 0) return false;
+	out.reserve(text.size() / 2);
+	for (std::size_t i = 0; i < text.size(); i += 2) {
+		const int hi = hex_digit(text[i]);
+		const int lo = hex_digit(text[i + 1]);
+		if (hi < 0 || lo < 0) {
+			out.clear();
+			return false;
+		}
+		out.push_back(static_cast<char>((hi << 4) | lo));
+	}
+	return true;
+}
+
 }

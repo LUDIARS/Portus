@@ -27,6 +27,9 @@ std::string percent_encode_component(std::string_view s);
 bool is_safe_key(std::string_view key);
 
 std::int64_t now_ms();	//UNIX エポックからのミリ秒
-std::string iso_time(std::int64_t epoch_ms);	//2026-01-02T03:04:05.678Z
+
+//Date.prototype.toISOString と同じ形 (2026-01-02T03:04:05.678Z)。負のエポックは -∞ 方向へ切り捨てて数える
+//  年 0〜9999 は 4 桁、それ以外は符号付き 6 桁 (-000001-…、+010000-…)。|epoch_ms| > 8.64e15 は std::out_of_range (JS の RangeError)
+std::string iso_time(std::int64_t epoch_ms);
 
 }
