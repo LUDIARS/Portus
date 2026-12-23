@@ -49,6 +49,16 @@ add_library(portus STATIC
 	src/core/file_follow.cpp
 	src/core/follow_file.cpp
 	src/core/stop_signal.cpp
+	src/text/iso8601.cpp
+	src/text/utf8_decode.cpp
+	src/text/ecma_space.cpp
+	src/text/js_number.cpp
+	src/paseto/token.cpp
+	src/paseto/claims.cpp
+	src/paseto/verify.cpp
+	src/paseto/key_set.cpp
+	src/paseto/key_ring.cpp
+	src/paseto/key_refresher.cpp
 	src/log/record.cpp
 	src/log/format.cpp
 	src/log/sink.cpp
@@ -178,6 +188,10 @@ if(PORTUS_BUILD_TESTS)
 		tests/db_test.cpp
 		tests/core_test.cpp
 		tests/json_test.cpp
+		tests/crypto_test.cpp
+		tests/text_test.cpp
+		tests/paseto_test.cpp
+		tests/paseto_refresh_test.cpp
 		tests/file_follow_test.cpp
 		tests/log_test.cpp
 		tests/vestigium_test.cpp

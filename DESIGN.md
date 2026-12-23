@@ -123,6 +123,10 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | multipart の部分数 / 部分のヘッダ部 / 文字欄 / ファイル | 16 / 8KiB / 64KiB / 1MiB (呼び出し側が変える) | 解析失敗 (`input_budget` にも確保前に計上) |
 | 静的配信のファイル | 既定なし (呼び出し側が配る中で最大のファイルに合わせて必ず指定) | 起動時は例外、要求時は 404。1 要求でファイル全体を読み (HEAD・Range も)、応答は接続ごとの上限が無い送信待ちに写るので、最悪は `max_connections` × `max_file_bytes` (1024 × 8MiB なら約 8GiB) |
 | JSON の長さ / 値の数 / 予算 | 呼び出し側が `JsonParseLimits` で指定 (既定は上限なし) | 解析失敗 (`JsonLimitError`、`limit()` で理由) |
+| PASETO トークン / payload の入れ子 | 16KiB / 16 | 検証失敗 |
+| PASETO 鍵配布の要素 / 鍵集合の kid | 64 / 256 (kid は 256 バイトまで) | 取得失敗 (`length_error`) / 入れない |
+| PASETO 公開鍵の定期取得 | 同時に 1 本 | 取得中の周期は飛ばす |
+| PEM | 64KiB | 読み取り失敗 |
 
 ログのメモリは待ち行列の**件数** (8192 件) でだけ抑えている。1 件の `msg` と `fields` の大きさには上限が無く、`Logger::log` は `msg` をそのまま写して積む (呼び出し側は外部入力をそのまま `msg` に入れない)。
 Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出す 1 行の `msg` の上限で、メモリの上限ではない ([仕様](spec/feature/vestigium-augur.md) §1.3)。
@@ -138,6 +142,8 @@ cpp/
   src/log/          record (マスク) / format / sink / async_sink / logger / vestigium_* (Vestigium 形式) / append_file / append_handle (追記専用ハンドル) / ecmascript_blank
   include/augur/    Augur 契約の C++ 実行時 (生成物。spec/feature/vestigium-augur.md)
   src/mqtt/         packet (組み立てと解析) / client (購読用クライアント)
+  src/paseto/       token (分解と PAE) / claims / verify / key_set / key_ring / key_refresher (定期取得)
+  src/text/         iso8601 / js_number / utf8_decode / ecma_space (JS と同じ値になる文字列処理)
   src/redis/ src/net/ src/push/ src/aws/ src/ai/
   src/paging/       DB の契約 (db) / キーセットのページ読み (keyset)
   src/postgres/     任意ターゲット portus::postgres (libpq): policy / wire / connect / result_copy / command_outcome / connection / pool_state / connector_threads / pool / transaction

@@ -2,7 +2,9 @@
 
 #include <chrono>
 #include <cstdio>
-#include <ctime>
+#include <stdexcept>
+
+#include "civil_date.hpp"
 
 namespace portus {
 
@@ -139,17 +141,24 @@ std::int64_t now_ms() {
 	return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
+//Date.prototype.toISOString と同じ。gmtime は Windows で負の time_t を受けず、年の桁も 4 桁に限られるので暦は自前で数える
 std::string iso_time(std::int64_t epoch_ms) {
-	const std::time_t secs = static_cast<std::time_t>(epoch_ms / 1000);
-	struct tm tm;
-#ifdef _WIN32
-	gmtime_s(&tm, &secs);
-#else
-	gmtime_r(&secs, &tm);
-#endif
+	if (epoch_ms > detail::kMaxTimeMs || epoch_ms < -detail::kMaxTimeMs) throw std::out_of_range("iso_time: outside the ECMAScript time range");
+	const std::int64_t days = detail::floor_div(epoch_ms, detail::kMsPerDay);
+	const std::int64_t ms_of_day = epoch_ms - days * detail::kMsPerDay;
+	const detail::CivilDate date = detail::civil_from_days(days);
+
+	//年 0〜9999 は 4 桁、それ以外は符号付き 6 桁 (ECMAScript の拡張年)
+	char year[24];	//int64 の桁数まで入る大きさ (範囲の検査で実際は 7 文字まで)
+	if (date.year >= 0 && date.year <= 9999) {
+		std::snprintf(year, sizeof(year), "%04lld", static_cast<long long>(date.year));
+	} else {
+		std::snprintf(year, sizeof(year), "%c%06lld", date.year < 0 ? '-' : '+', static_cast<long long>(date.year < 0 ? -date.year : date.year));
+	}
 	char buf[96];
-	std::snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ",
-		tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, static_cast<int>(epoch_ms % 1000));
+	std::snprintf(buf, sizeof(buf), "%s-%02d-%02dT%02d:%02d:%02d.%03dZ", year, date.month, date.day,
+		static_cast<int>(ms_of_day / 3600000), static_cast<int>(ms_of_day / 60000 % 60), static_cast<int>(ms_of_day / 1000 % 60),
+		static_cast<int>(ms_of_day % 1000));
 	return buf;
 }
 

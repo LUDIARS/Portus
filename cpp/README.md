@@ -44,7 +44,9 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/db.hpp` `keyset.hpp` | ドライバ非依存の DB 契約 (行・列名と型 OID・影響行数・SQLSTATE 付きの拒否) とキーセットのページ読み | なし |
 | `portus/postgres.hpp` `postgres_transaction.hpp` | [PostgreSQL 接続層](../spec/feature/postgres.md)。任意ターゲット `portus::postgres` (libpq があるときだけ作る)。方針を引数にした期限付きプールと停止、advisory lock と SAVEPOINT 付きのトランザクション。呼び出しはブロックするのでワーカースレッドから使う | なし |
 | `portus/json.hpp` | [JSON](../spec/feature/json-stringify.md)。出力は `JSON.stringify` と同じ (数値の最短表記・エスケープ・キーの順・対にならないサロゲート)、解析にバイト数・値の数・深さ・Lorica の `input_budget` の上限 (失敗の理由は `JsonLimitError::limit()`) | (Node 組み込みの `JSON`) |
-| `portus/env.hpp` `id.hpp` `crypto.hpp` | `.env`、UUID v4、OpenSSL の薄い包み | `env` `id` |
+| `portus/paseto.hpp` `paseto_refresh.hpp` | [PASETO v4.public の検証](../spec/feature/crypto-paseto.md) (署名・claim)、鍵配布 JSON の読み取り、スレッド間で共有できる公開鍵の集合、取得関数と周期を受ける公開鍵の定期取得 | なし |
+| `portus/text.hpp` | [JS と同じ値になる文字列処理](../spec/feature/crypto-paseto.md): ISO 8601 の解析 (`Date.parse`。地方時は呼び出し側の変換で読む)、`Number()`、WHATWG UTF-8 decode、UTF-16 長、`trim` (`util.hpp` の `iso_time` は `toISOString` と同じ形) | なし |
+| `portus/env.hpp` `id.hpp` `crypto.hpp` | `.env`、UUID v4、OpenSSL の薄い包み (Ed25519 検証・PEM の公開鍵・定数時間比較・厳密な base64url と 16 進の復号・Node と同じ寛容な base64 の復号を含む) | `env` `id` |
 | `portus/event_loop.hpp` `thread_pool.hpp` `tcp_conn.hpp` | イベントループ、ワーカー、非ブロッキング接続 | (Node 本体) |
 
 ホットリロード (`hot` / `portus-dev`) は移していない。ESM の読み直しに依存した開発専用の機能で、C++ では再ビルドして再起動する。ルート表だけは `HttpServer::set_routes` で止めずに差し替えられる。

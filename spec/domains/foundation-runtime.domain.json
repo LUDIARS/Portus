@@ -1,6 +1,6 @@
 {
   "name": "foundation-runtime",
-  "description": "ライブラリの土台と開発実行環境。ホットリロード、.env、ID、外部入力の安全なオブジェクト化、入口、開発ランチャー。",
+  "description": "ライブラリの土台と開発実行環境。ホットリロード、.env、ID、外部入力の安全なオブジェクト化、入口、開発ランチャー。C++ 版の暗号の包み (Ed25519・PASETO v4.public の検証と公開鍵の定期取得) と JS 互換の文字列処理。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
@@ -84,6 +84,18 @@
     },
     {
       "pathPattern": "(^|/)cpp/(include/portus/stop_signal\\.hpp|tests/stop_signal_test\\.cpp)$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/include/portus/(paseto|paseto_refresh|text)\\.hpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/src/(paseto|text)/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/(crypto|text|paseto|paseto_refresh)_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/crypto-paseto\\.md$"
     }
   ]
 }
