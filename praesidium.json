@@ -328,6 +328,22 @@
       ]
     },
     {
+      "file": "cpp/src/core/tls_client.cpp",
+      "standard": "c++23",
+      "includes": [
+        "cpp/include"
+      ],
+      "defines": [
+        "NOMINMAX",
+        "WIN32_LEAN_AND_MEAN",
+        "_WIN32_WINNT=0x0A00",
+        "_CRT_SECURE_NO_WARNINGS"
+      ],
+      "packages": [
+        "odeum-openssl-3"
+      ]
+    },
+    {
       "file": "cpp/src/core/thread_pool.cpp",
       "standard": "c++23",
       "includes": [
