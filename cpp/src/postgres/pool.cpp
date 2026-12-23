@@ -19,6 +19,11 @@ public:
     Lease(std::shared_ptr<pg::PoolState> state, DbDeadline deadline)
         : PostgresConnection(state->policy.statement_timeout), state_(std::move(state)) {
         connection_ = state_->checkout(deadline);
+        // Sessions the server has closed give their slots back, so a restart costs no caller a failed statement.
+        while (connection_ && !pg::still_open(*connection_)) {
+            state_->checkin(std::move(connection_), false);
+            connection_ = state_->checkout(deadline);
+        }
     }
     ~Lease() override {
         const bool keep = connection_ && pg::reusable(*connection_);

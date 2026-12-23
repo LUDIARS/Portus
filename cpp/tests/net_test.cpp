@@ -466,3 +466,21 @@ TEST(fetch_wait_poll_failure, "fetch の待ち: poll 自体が失敗したら待
 	}
 }
 #endif
+
+TEST(fetch_ignore_body, "fetch: ignore_body なら頭だけで返り、本文が途中で切れても、終わらなくても失敗にしない") {
+	const std::string half = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nX-Kept: yes\r\n\r\nhalf";
+	FetchRequest request;
+	request.timeout_ms = 3000;
+	CannedServer cut(half);
+	CHECK_THROWS(fetch(cut.url(), request));
+	request.ignore_body = true;
+	CannedServer open(half, false);
+	for (const CannedServer* server : { &cut, &open }) {
+		const FetchResponse r = fetch(server->url(), request);
+		CHECK_EQ(r.status, 200);
+		CHECK_EQ(r.headers.get("x-kept"), "yes");
+		CHECK(r.body.empty());
+	}
+	CannedServer broken("HTTP/1.1 200 OK\r\nX-");
+	CHECK_THROWS(fetch(broken.url(), request));	//頭が届いていなければ失敗
+}

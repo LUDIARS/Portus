@@ -1,11 +1,23 @@
 #include "pool_state.hpp"
 #include <utility>
+#include "portus/socket.hpp"
 
 namespace portus::pg {
 using Clock = std::chrono::steady_clock;
 
 bool reusable(const PGconn& connection) noexcept {
     return PQstatus(&connection) == CONNECTION_OK && PQtransactionStatus(&connection) == PQTRANS_IDLE;
+}
+
+bool still_open(PGconn& connection) noexcept {
+    // The farewell of a stopping server and the end of the stream may take two reads.
+    for (int reads = 0; reads < 8; ++reads) {
+        const int socket = PQsocket(&connection);
+        if (socket < 0) return false;
+        if (wait_socket(static_cast<socket_t>(socket), kRead, 0) == 0) return reusable(connection);
+        if (PQconsumeInput(&connection) == 0) return false;
+    }
+    return false;  // Nothing should keep talking on an idle session.
 }
 
 PoolState::PoolState(std::string database_url, PostgresPolicy pool_policy)

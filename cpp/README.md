@@ -185,7 +185,7 @@ client->on_open = [weak = std::weak_ptr<WebSocket>(client)] { if (auto c = weak.
 - コールバックはイベントループのスレッドで呼ばれる。中でブロックしない (重い処理は `ThreadPool` へ)。`send` などはどのスレッドからでも呼べる。実行中のコールバックから `on_message` などを差し替えてよい
 - ペイロード 1MiB 超過は 1009、マスク無し・RSV・不正な UTF-8・不正な close フレームは切断
 - 送信待ちが 16MiB を超えた接続は切る (読まない相手にメモリを取られない)
-- クライアントは `ws://` だけ。`wss://` は持たない (TLS はリバースプロキシで終端する)
+- クライアントは `ws://` と `wss://`。`wss://` は証明書と接続先の名前を必ず検証する。社内の CA は `WebSocketClientOptions::ca_file` に渡す
 - `connect_websocket(loop, url, WebSocketClientOptions)` で `protocols` (`Sec-WebSocket-Protocol`。提示したら、応答はその中の 1 つを返さなければ接続失敗)・`headers` (CR / LF と `Host`・`Upgrade`・`Sec-WebSocket-*` などは不可)・`connect_timeout_ms` (既定 10 秒)・`max_payload` (1 以上) を渡せる。要求のヘッダ部は 16KiB まで。既定の設定は `WebSocketClientOptions{}` と書く (`{}` だけだと `max_payload` 版の 0 になり `std::invalid_argument`) ([仕様](../spec/feature/net-cancel-ws-protocol.md))
 - `connect_websocket` はホスト名の解決 (getaddrinfo) をイベントループのスレッドで行い、その間ループが止まる。接続先は IP アドレスか `localhost` にするか、起動時に呼ぶ
 

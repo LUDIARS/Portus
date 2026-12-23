@@ -346,9 +346,6 @@ TEST(ws_client_invalid_options, "WebSocket クライアント: 不正なサブ�
 	//要求のヘッダ部は kMaxClientHandshakeBytes まで (Node・Portus のサーバもヘッダ部 16KiB 超は受けない)
 	CHECK(rejected(loop, url, with_protocols({ std::string(kMaxClientHandshakeBytes, 'a') })));
 	CHECK(rejected(loop, url, with_header("X-Large", std::string(kMaxClientHandshakeBytes, 'a'))));
-
-	//wss:// は設定付きでも持たない
-	CHECK(rejected(loop, "wss://127.0.0.1:1/ws/project", WebSocketClientOptions{}));
 }
 
 TEST(ws_client_large_header_within_limit, "WebSocket クライアント: 上限の内側の追加ヘッダはそのまま送る") {

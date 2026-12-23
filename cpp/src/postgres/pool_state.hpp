@@ -10,6 +10,9 @@
 namespace portus::pg {
 // True when a returned session may be reused: still connected and outside any transaction.
 bool reusable(const PGconn& connection) noexcept;
+// Whether an idle session is still there. Looks only at what already arrived, so it costs no round trip: a server that
+// restarted or ended the session has closed the socket by then.
+bool still_open(PGconn& connection) noexcept;
 
 // Slot accounting and idle sessions shared by the pool, its leases and its connection attempts.
 // Leases and attempts hold it by shared_ptr, so it outlives the PostgresPool object if they do.

@@ -8,13 +8,14 @@
 #include <openssl/ssl.h>
 
 #include "portus/tls.hpp"
+#include "tls_client.hpp"
 
 namespace portus {
 
 //TLS の状態。ソケットとは OpenSSL のメモリ BIO でつなぎ、ソケットの読み書きは今までどおり TcpConn が行う
 //  rbio: ソケットから読んだ暗号文を OpenSSL へ渡す。wbio: OpenSSL が作った暗号文を out_ へ移す
 struct TcpConn::Tls {
-	std::shared_ptr<const TlsServerContext> context;	//SSL より長く生かす
+	std::shared_ptr<const void> context;	//SSL より長く生かす
 	SSL* ssl = nullptr;
 	BIO* rbio = nullptr;
 	BIO* wbio = nullptr;
@@ -63,21 +64,30 @@ std::size_t TcpConn::buffered() const {
 	return wire_buffered() + (tls_ ? tls_->plain.size() : 0);
 }
 
-void TcpConn::enable_tls(const std::shared_ptr<const TlsServerContext>& context) {
-	if (!context) return;
+ssl_st* TcpConn::tls_open(ssl_ctx_st* context, std::shared_ptr<const void> keep) {
 	auto tls = std::make_unique<Tls>();
-	tls->context = context;
+	tls->context = std::move(keep);
 	tls->rbio = BIO_new(BIO_s_mem());
 	tls->wbio = BIO_new(BIO_s_mem());
 	if (!tls->rbio || !tls->wbio) throw std::runtime_error("tls: cannot create session");
-	SSL* ssl = SSL_new(context->native_handle());
+	SSL* ssl = SSL_new(context);
 	if (!ssl) throw std::runtime_error("tls: cannot create session");
 	//空のメモリ BIO を読んだときは「データ待ち」(SSL_ERROR_WANT_READ) にする
 	BIO_set_mem_eof_return(tls->rbio, -1);
 	SSL_set_bio(ssl, tls->rbio, tls->wbio);
 	tls->ssl = ssl;
-	SSL_set_accept_state(ssl);
 	tls_ = std::move(tls);
+	return ssl;
+}
+
+void TcpConn::enable_tls(const std::shared_ptr<const TlsServerContext>& context) {
+	if (context) SSL_set_accept_state(tls_open(context->native_handle(), context));
+}
+
+void TcpConn::enable_tls_client(const std::shared_ptr<ssl_ctx_st>& context, const std::string& host) {
+	SSL* ssl = tls_open(context.get(), context);
+	SSL_set_connect_state(ssl);
+	if (!tls_expect_host(ssl, host)) throw std::runtime_error(tls_error_text("cannot configure session"));
 }
 
 void TcpConn::start() {
@@ -152,7 +162,7 @@ bool TcpConn::tls_advance(bool read) {
 			const int err = SSL_get_error(t.ssl, r);
 			tls_take_output();	//ServerHello などの続き、または失敗を知らせる alert
 			if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE) return true;
-			ERR_clear_error();
+			tls_failure_ = tls_handshake_error(t.ssl);
 			flush();
 			if (!closed()) close();
 			return false;

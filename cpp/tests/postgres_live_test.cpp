@@ -3,6 +3,7 @@
 #include "test.hpp"
 #include <memory>
 #include <string>
+#include <thread>
 #include "portus/env.hpp"
 #include "portus/postgres.hpp"
 #include "portus/postgres_transaction.hpp"
@@ -109,6 +110,28 @@ TEST(livepg_server_cancel, "Report a server-side statement timeout as DbTimeout 
     CHECK(canceled);
     lease->rollback(soon());
     CHECK_EQ(lease->query({"SELECT 1", {}, 1}, soon()).size(), 1u);
+}
+
+TEST(livepg_ended_session, "Replace idle sessions the server has ended instead of handing them out") {
+    const auto pool = open_pool();
+    {
+        const auto first = pool->acquire(soon());
+        const auto second = pool->acquire(soon());
+        const auto pid = first->query({"SELECT pg_backend_pid()::text", {}, 1}, soon()).at(0).at(0).value();
+        const auto other = second->query({"SELECT pg_backend_pid()::text", {}, 1}, soon()).at(0).at(0).value();
+        CHECK(pid != other);
+    }
+    // Both are idle now. End them from a session of another pool.
+    const auto admin = open_pool();
+    admin->acquire(soon())->query({"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid <> pg_backend_pid() "
+        "AND application_name = 'portus_live_test'", {}, 8}, soon());
+    std::this_thread::sleep_for(200ms);
+    for (int round = 0; round < 3; ++round) {
+        const auto first = pool->acquire(soon());
+        const auto second = pool->acquire(soon());
+        CHECK_EQ(first->query({"SELECT 1", {}, 1}, soon()).at(0).at(0).value(), "1");
+        CHECK_EQ(second->query({"SELECT 1", {}, 1}, soon()).at(0).at(0).value(), "1");
+    }
 }
 
 TEST(livepg_close, "Reuse a returned session, drain on close and refuse leases afterwards") {

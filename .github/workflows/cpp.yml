@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: LUDIARS/Lorica
-          ref: e4d363ac6d5ce7097f981d18b2e56c93e60c595d # v0.1.0
+          ref: 6a7af5db471e7fcbcffed4b769e7ca7f6ea7cf5b # v0.1.0 のあとに入った checked_integer.hpp が要る
           path: .ci/lorica
           persist-credentials: false
       - name: Install build tools
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: LUDIARS/Lorica
-          ref: e4d363ac6d5ce7097f981d18b2e56c93e60c595d # v0.1.0
+          ref: 6a7af5db471e7fcbcffed4b769e7ca7f6ea7cf5b # v0.1.0 のあとに入った checked_integer.hpp が要る
           path: .ci/lorica
           persist-credentials: false
       - name: Install Lorica

@@ -2,6 +2,7 @@
 
 #include <stdexcept>
 
+#include "../core/tls_client.hpp"
 #include "client_handshake.hpp"
 #include "portus/tcp_conn.hpp"
 #include "portus/url.hpp"
@@ -17,6 +18,8 @@ struct Connector : std::enable_shared_from_this<Connector> {
 	Url url;
 	ClientHandshake handshake;
 	int connect_timeout_ms;
+	std::string ca_file;
+	std::shared_ptr<ssl_ctx_st> tls;	//wss のときだけ
 	std::vector<SockAddr> addrs;
 	std::size_t index = 0;
 	socket_t fd = kInvalidSocket;
@@ -25,11 +28,12 @@ struct Connector : std::enable_shared_from_this<Connector> {
 	std::uint64_t timer = 0;
 	bool done = false;
 
-	Connector(EventLoop& loop_, std::shared_ptr<WebSocket> ws_, Url url_, ClientHandshake handshake_, int connect_timeout_ms_)
-		: loop(loop_), ws(std::move(ws_)), url(std::move(url_)), handshake(std::move(handshake_)), connect_timeout_ms(connect_timeout_ms_) {}
+	Connector(EventLoop& loop_, std::shared_ptr<WebSocket> ws_, Url url_, ClientHandshake handshake_, const WebSocketClientOptions& options)
+		: loop(loop_), ws(std::move(ws_)), url(std::move(url_)), handshake(std::move(handshake_)), connect_timeout_ms(options.connect_timeout_ms), ca_file(options.ca_file) {}
 
 	void start() {
 		try {
+			if (url.scheme == "wss") tls = tls_client_context(ca_file);
 			addrs = resolve_tcp(url.host, url.port);
 		} catch (const std::exception& ex) {
 			return fail(ex.what());
@@ -69,7 +73,17 @@ struct Connector : std::enable_shared_from_this<Connector> {
 		tcp = std::make_shared<TcpConn>(loop, fd, kDefaultMaxBuffered);
 		fd = kInvalidSocket;
 		tcp->set_on_data([self](const char* data, std::size_t len) { self->on_data(data, len); });
-		tcp->set_on_close([self] { self->fail("connection closed during handshake"); });
+		tcp->set_on_close([self] {
+			const std::string reason = self->tcp ? self->tcp->tls_failure() : std::string();
+			self->fail(reason.empty() ? "connection closed during handshake" : reason);
+		});
+		if (tls) {
+			try {
+				tcp->enable_tls_client(tls, url.host);
+			} catch (const std::exception& ex) {
+				return fail(ex.what());
+			}
+		}
 		tcp->start();
 		tcp->write(handshake.request);
 	}
@@ -121,15 +135,14 @@ struct Connector : std::enable_shared_from_this<Connector> {
 std::shared_ptr<WebSocket> connect_websocket(EventLoop& loop, const std::string& url_text, const WebSocketClientOptions& options) {
 	Url url;
 	if (!parse_url(url_text, url)) throw std::invalid_argument("invalid url");
-	if (url.scheme == "wss") throw std::invalid_argument("wss:// is not supported (terminate TLS at a reverse proxy)");
-	if (url.scheme != "ws") throw std::invalid_argument("unsupported protocol " + url.scheme);
+	if (url.scheme != "ws" && url.scheme != "wss") throw std::invalid_argument("unsupported protocol " + url.scheme);
 	if (options.connect_timeout_ms <= 0) throw std::invalid_argument("connect_timeout_ms must be positive");
 	//0 では空でないメッセージがすべて 1009 になる。connect_websocket(loop, url, {}) が max_payload 版に解決されて 0 になる誤りもここで止める
 	if (options.max_payload == 0) throw std::invalid_argument("max_payload must be positive");
 	ClientHandshake handshake = prepare_client_handshake(url, options);	//不正な設定はここで投げる (まだ何も始めていない)
 
 	auto ws = std::make_shared<WebSocket>(loop, true, options.max_payload);
-	auto connector = std::make_shared<Connector>(loop, ws, std::move(url), std::move(handshake), options.connect_timeout_ms);
+	auto connector = std::make_shared<Connector>(loop, ws, std::move(url), std::move(handshake), options);
 	//必ず後で始める。呼び出し側が戻り値へコールバックを設定する間に事象が起きないようにする
 	loop.post([connector] { connector->start(); });
 	return ws;

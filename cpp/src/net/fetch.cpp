@@ -147,7 +147,7 @@ FetchResponse fetch(const std::string& url_text, const FetchRequest& request) {
 	FetchResponse res;
 	res.status = head.status;
 	res.headers = head.headers;
-	if (request.method == "HEAD" || head.status == 204 || head.status == 304) return res;
+	if (request.ignore_body || request.method == "HEAD" || head.status == 204 || head.status == 304) return res;
 
 	const std::size_t limit = request.max_response_bytes;
 	std::uint64_t length = 0;

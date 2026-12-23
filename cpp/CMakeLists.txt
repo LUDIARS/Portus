@@ -31,6 +31,7 @@ add_library(portus STATIC
 	src/core/thread_pool.cpp
 	src/core/tcp_conn.cpp
 	src/core/tls.cpp
+	src/core/tls_client.cpp
 	src/core/util.cpp
 	src/core/url.cpp
 	src/core/json.cpp

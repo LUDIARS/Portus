@@ -97,7 +97,7 @@ Sec-WebSocket-Protocol: <protocols を ", " で連ねたもの>	(protocols が�
 
 設定の検証 (`connect_websocket` の中で、接続を始める前。不正なら `std::invalid_argument`):
 
-- URL は `ws://` だけ。`wss://` は従来どおり拒否する (設計上 TLS はリバースプロキシで終端する。Aedilis は loopback の `http://` の Cernere を使う前提)。
+- URL は `ws://` と `wss://`。`wss://` は証明書と接続先の名前を検証する。CA は OS のものか `ca_file` (Aedilis は loopback の `http://` の Cernere を使う前提)。
 - `connect_timeout_ms` は 1 以上。
 - `max_payload` は 1 以上 (`std::size_t` 版の `connect_websocket` にも同じ検証が掛かる)。
 - `protocols` の各要素は RFC 6455 の token (英数と `!#$%&'*+-.^_`|~` の 1 文字以上)。空・空白・`,`・制御文字・非 ASCII・重複は不可。重複は大文字小文字を区別せずに比べる (`bearer` と `Bearer` も不可。Node の `WebSocket` (undici) のコンストラクタが `SyntaxError` を投げるのと同じ)。JWT (base64url と `.`) は token に収まる。

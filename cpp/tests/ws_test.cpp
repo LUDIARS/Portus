@@ -287,7 +287,6 @@ TEST(ws_connect_failure, "WebSocket: 接続できないときは error と close
 	CHECK(ready(f));
 	CHECK_EQ(f.get(), 1006);
 	CHECK(errored.load());
-	CHECK_THROWS(connect_websocket(lt.loop(), "wss://example.com/"));
 	CHECK_THROWS(connect_websocket(lt.loop(), "http://example.com/"));
 }
 
