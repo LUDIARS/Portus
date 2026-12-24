@@ -44,9 +44,12 @@ std::string decrypt(const std::string& body, const std::string& ua_private, cons
 	int len = 0;
 	int tail = 0;
 	EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 	EVP_DecryptInit_ex(ctx, EVP_aes_128_gcm(), nullptr, reinterpret_cast<const unsigned char*>(cek.data()), reinterpret_cast<const unsigned char*>(nonce.data()));
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 	EVP_DecryptUpdate(ctx, reinterpret_cast<unsigned char*>(&plain[0]), &len, reinterpret_cast<const unsigned char*>(ct.data()), static_cast<int>(ct.size() - 16));
 	EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, 16, const_cast<char*>(ct.data() + ct.size() - 16));
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 	const int ok = EVP_DecryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(&plain[0]) + len, &tail);
 	EVP_CIPHER_CTX_free(ctx);
 	if (ok != 1) return "<auth failed>";

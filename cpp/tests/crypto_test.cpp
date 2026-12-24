@@ -46,6 +46,7 @@ Pkey generate_ed25519() {
 std::string raw_public(EVP_PKEY* key) {
 	std::string out(32, '\0');
 	std::size_t len = out.size();
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 	if (EVP_PKEY_get_raw_public_key(key, reinterpret_cast<unsigned char*>(&out[0]), &len) != 1) {
 		testing::report_failure(__FILE__, __LINE__, "raw public key export failed");
 	}
@@ -90,6 +91,7 @@ std::string certificate_pem(EVP_PKEY* key) {
 	X509_gmtime_adj(X509_getm_notAfter(cert.get()), 3600);
 	X509_set_pubkey(cert.get(), key);
 	X509_NAME* name = X509_get_subject_name(cert.get());
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 	X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("portus-test"), -1, -1, 0);
 	X509_set_issuer_name(cert.get(), name);
 	if (X509_sign(cert.get(), key, nullptr) <= 0) testing::report_failure(__FILE__, __LINE__, "certificate signing failed");

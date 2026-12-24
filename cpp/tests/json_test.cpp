@@ -73,42 +73,30 @@ JsonParseLimits keeping_surrogates() {
 }
 
 //Json::parse(text, 第 2 引数) がコンパイルできるか (波括弧で渡す形を削除した多重定義で止めていることの確認)
-template <class Text, class = void>
-struct parses_with_empty_braces : std::false_type {};
 template <class Text>
-struct parses_with_empty_braces<Text, std::void_t<decltype(Json::parse(std::declval<Text>(), {}))>> : std::true_type {};
+constexpr bool parses_with_empty_braces = requires { Json::parse(std::declval<Text>(), {}); };
 
-template <class Text, class = void>
-struct parses_with_one_braced_size : std::false_type {};
 template <class Text>
-struct parses_with_one_braced_size<Text, std::void_t<decltype(Json::parse(std::declval<Text>(), { 131072 }))>> : std::true_type {};
+constexpr bool parses_with_one_braced_size = requires { Json::parse(std::declval<Text>(), { 131072 }); };
 
-template <class Text, class = void>
-struct parses_with_three_braced_sizes : std::false_type {};
 template <class Text>
-struct parses_with_three_braced_sizes<Text, std::void_t<decltype(Json::parse(std::declval<Text>(), { 131072, 1000, 16 }))>> : std::true_type {};
+constexpr bool parses_with_three_braced_sizes = requires { Json::parse(std::declval<Text>(), { 131072, 1000, 16 }); };
 
-template <class Text, class = void>
-struct parses_with_depth : std::false_type {};
 template <class Text>
-struct parses_with_depth<Text, std::void_t<decltype(Json::parse(std::declval<Text>(), 32))>> : std::true_type {};
+constexpr bool parses_with_depth = requires { Json::parse(std::declval<Text>(), 32); };
 
-template <class Text, class = void>
-struct parses_with_limits : std::false_type {};
 template <class Text>
-struct parses_with_limits<Text, std::void_t<decltype(Json::parse(std::declval<Text>(), std::declval<const JsonParseLimits&>()))>> : std::true_type {};
+constexpr bool parses_with_limits = requires { Json::parse(std::declval<Text>(), std::declval<const JsonParseLimits&>()); };
 
-template <class Text, class = void>
-struct parses_with_typed_braces : std::false_type {};
 template <class Text>
-struct parses_with_typed_braces<Text, std::void_t<decltype(Json::parse(std::declval<Text>(), JsonParseLimits{ 131072 }))>> : std::true_type {};
+constexpr bool parses_with_typed_braces = requires { Json::parse(std::declval<Text>(), JsonParseLimits{ 131072 }); };
 
-static_assert(!parses_with_empty_braces<std::string_view>::value, "parse(text, {}) は深さ 0 の多重定義に渡るので止める");
-static_assert(!parses_with_one_braced_size<std::string_view>::value, "parse(text, {n}) は深さ n の多重定義に渡るので止める");
-static_assert(!parses_with_three_braced_sizes<std::string_view>::value, "並びで渡す形も止め、JsonParseLimits の型名か変数で渡させる");
-static_assert(parses_with_depth<std::string_view>::value, "従来の parse(text, max_depth) は使える");
-static_assert(parses_with_limits<std::string_view>::value, "JsonParseLimits の変数は渡せる");
-static_assert(parses_with_typed_braces<std::string_view>::value, "型名付きの JsonParseLimits{...} は渡せる");
+static_assert(!parses_with_empty_braces<std::string_view>, "parse(text, {}) は深さ 0 の多重定義に渡るので止める");
+static_assert(!parses_with_one_braced_size<std::string_view>, "parse(text, {n}) は深さ n の多重定義に渡るので止める");
+static_assert(!parses_with_three_braced_sizes<std::string_view>, "並びで渡す形も止め、JsonParseLimits の型名か変数で渡させる");
+static_assert(parses_with_depth<std::string_view>, "従来の parse(text, max_depth) は使える");
+static_assert(parses_with_limits<std::string_view>, "JsonParseLimits の変数は渡せる");
+static_assert(parses_with_typed_braces<std::string_view>, "型名付きの JsonParseLimits{...} は渡せる");
 
 }
 

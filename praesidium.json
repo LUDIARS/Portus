@@ -1474,6 +1474,36 @@
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/tests"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/core/follow_file_win.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/include/portus", "cpp/src/core"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/core/socket_win.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/core"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/core/stop_signal_win.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/core"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/http/static_file_os_win.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/http"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/src/log/vestigium_os_win.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/log"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
     }
   ]
 }

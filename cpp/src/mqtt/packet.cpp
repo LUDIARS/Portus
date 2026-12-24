@@ -164,6 +164,7 @@ std::vector<MqttPacket> MqttPacketParser::push(std::string_view chunk) {
 bool MqttPacketParser::next(MqttPacket& out) {
 	const std::size_t avail = buffer_.size() - pos_;
 	if (avail < 2) return false;
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): 受信したバイト列を unsigned char で見る (§C2.5)
 	const unsigned char* buf = reinterpret_cast<const unsigned char*>(buffer_.data()) + pos_;
 
 	const int type = buf[0] >> 4;
@@ -190,6 +191,7 @@ bool MqttPacketParser::next(MqttPacket& out) {
 
 	out.type = static_cast<MqttType>(type);
 	out.flags = flags;
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): 受信したバイト列を char で見る (§C2.5)
 	out.body.assign(reinterpret_cast<const char*>(buf) + header, remaining);
 	pos_ += header + remaining;
 	return true;

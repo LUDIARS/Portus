@@ -64,6 +64,7 @@ std::vector<Frame> FrameParser::push(std::string_view chunk) {
 bool FrameParser::next(Frame& out) {
 	const std::size_t avail = buffer_.size() - pos_;
 	if (avail < 2) return false;
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): 受信したバイト列を unsigned char で見る (§C2.5)
 	const unsigned char* buf = reinterpret_cast<const unsigned char*>(buffer_.data()) + pos_;
 
 	const unsigned char b0 = buf[0];
@@ -99,6 +100,7 @@ bool FrameParser::next(Frame& out) {
 
 	out.fin = fin;
 	out.opcode = static_cast<Opcode>(opcode);
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): 受信したバイト列を char で見る (§C2.5)
 	out.payload.assign(reinterpret_cast<const char*>(buf) + offset + mask_len, body);
 	if (masked) {
 		const unsigned char* key = buf + offset;

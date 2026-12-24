@@ -202,6 +202,7 @@ struct TlsServer {
 		X509_gmtime_adj(X509_getm_notAfter(cert), 3600);
 		X509_set_pubkey(cert, key);
 		X509_NAME* name = X509_get_subject_name(cert);
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 		X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("localhost"), -1, -1, 0);
 		X509_set_issuer_name(cert, name);
 		X509V3_CTX v3;
