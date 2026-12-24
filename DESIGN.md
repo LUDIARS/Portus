@@ -133,20 +133,34 @@ Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出�
 
 ### 4.5 構成
 
+ドメインの正本は `spec/domains/*.domain.json`、層の宣言は `.anatomia/layers.json` (下から土台 → プロトコルと契約 → 外部サービスのクライアント → 入口と例)。下の層は上の層を include しない。
+
 ```
 cpp/
   include/portus/   公開ヘッダ (モジュールごとに 1 つ)
-  src/core/         socket (OS 差の吸収) / event_loop / thread_pool / tcp_conn / json / crypto / url / env / id / util
-  src/http/         message (ヘッダ解析) / router / body / reply / server / cookie / multipart / static (静的配信)
-  src/ws/           frame / handshake / socket / server / client
-  src/log/          record (マスク) / format / sink / async_sink / logger / vestigium_* (Vestigium 形式) / append_file / append_handle (追記専用ハンドル) / ecmascript_blank
   include/augur/    Augur 契約の C++ 実行時 (生成物。spec/feature/vestigium-augur.md)
-  src/mqtt/         packet (組み立てと解析) / client (購読用クライアント)
-  src/paseto/       token (分解と PAE) / claims / verify / key_set / key_ring / key_refresher (定期取得)
-  src/text/         iso8601 / js_number / utf8_decode / ecma_space (JS と同じ値になる文字列処理)
-  src/redis/ src/net/ src/push/ src/aws/ src/ai/
-  src/paging/       DB の契約 (db) / キーセットのページ読み (keyset)
-  src/postgres/     任意ターゲット portus::postgres (libpq): policy / wire / connect / result_copy / command_outcome / connection / pool_state / connector_threads / pool / transaction
+
+  土台 (infrastructure)
+  src/core/         platform.hpp / socket.cpp (OS 差の吸収) / event_loop.cpp / thread_pool.cpp / stop_signal.cpp / tcp_conn.cpp / tls.cpp / tls_client.cpp / crypto.cpp / encoding.cpp / url.cpp / env.cpp / id.cpp / util.cpp / file_follow.cpp / follow_file.cpp / civil_date.hpp
+                    json.cpp / json_parse.cpp / json_parse_meter.cpp / json_number_read.cpp / json_object_builder.cpp / json_write.cpp / json_number.cpp / json_key_order.cpp / json_wtf8.cpp
+  src/text/         iso8601.cpp / js_number.cpp / utf8_decode.cpp / ecma_space.cpp (JS と同じ値になる文字列処理) / markup.cpp (HTML の組み立て)
+  src/log/          record.cpp (マスク) / format.cpp / sink.cpp / async_sink.cpp / logger.cpp / vestigium_*.cpp (Vestigium 形式) / append_file.cpp / append_handle.cpp (追記専用ハンドル) / ecmascript_blank.cpp
+
+  プロトコルと契約 (domain-logic)
+  src/http/         message.cpp (ヘッダ解析) / router.cpp / query.cpp / body.cpp / body_limit.cpp / cors.cpp / reply.cpp / fixed_reply.cpp / server.cpp / websocket_upgrade.cpp / cookie_parse.cpp / cookie_serialize.cpp / http_date.cpp / multipart*.cpp / static_files.cpp / static_file_access.cpp / static_path.cpp / static_range.cpp / static_mime.cpp (静的配信)
+  src/ws/           frame.cpp / handshake.cpp / socket.cpp / server.cpp / client_handshake.cpp / client.cpp
+  src/paging/       DB の契約 (db.cpp / db_columns.cpp / db_rejected.cpp) / キーセットのページ読み (keyset.cpp)
+  src/paseto/       token.cpp (分解と PAE) / claims.cpp / verify.cpp / key_set.cpp / key_ring.cpp / key_refresher.cpp (定期取得)
+
+  外部サービスのクライアント (application)
+  src/net/          channel.cpp (接続と TLS) / cancel_wait.cpp (取り消しの印付きの待ち) / fetch.cpp
+  src/redis/        resp.cpp / client.cpp
+  src/mqtt/         packet.cpp (組み立てと解析) / client.cpp (購読用クライアント)
+  src/push/         vapid.cpp / encrypt.cpp (aes128gcm) / endpoint.cpp (送信先の許可判定) / send.cpp
+  src/aws/          sigv4.cpp / credentials.cpp / s3.cpp
+  src/ai/           openai.cpp / anthropic.cpp / gemini.cpp / notion.cpp
+  src/postgres/     任意ターゲット portus::postgres (libpq): policy.cpp / wire.cpp / connect.cpp / result_copy.cpp / command_outcome.cpp / connection.cpp / pool_state.cpp / connector_threads.cpp / pool.cpp / transaction.cpp
+
   tests/            自前の最小テスト枠 + モジュールごとのテスト
   examples/         最小のサーバ例
 ```

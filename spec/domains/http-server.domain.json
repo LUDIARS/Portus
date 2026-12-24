@@ -1,6 +1,6 @@
 {
   "name": "http-server",
-  "description": "HTTP の受け口。表駆動ルータ、ボディ読み取りと上限、応答の型変換、ミドルウェア、アクセスログ付きサーバ。",
+  "description": "HTTP の受け口。表駆動ルータ、ボディ読み取りと上限、応答の型変換、ミドルウェア、アクセスログ付きサーバ。C++ 版ではさらに、静的配信、Cookie、multipart/form-data、CORS、正常停止、同じポートでの WebSocket への切り替えを持つ。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
@@ -42,6 +42,9 @@
     },
     {
       "pathPattern": "(^|/)spec/feature/http-server-routing\\.md$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/(?:http-content|shared-http-websocket)\\.md$"
     }
   ]
 }

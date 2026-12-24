@@ -1,6 +1,6 @@
 {
   "name": "foundation-runtime",
-  "description": "ライブラリの土台と開発実行環境。ホットリロード、.env、ID、外部入力の安全なオブジェクト化、入口、開発ランチャー。C++ 版の暗号の包み (Ed25519・PASETO v4.public の検証と公開鍵の定期取得) と JS 互換の文字列処理。",
+  "description": "ライブラリの土台と開発実行環境。ホットリロード、.env、ID、外部入力の安全なオブジェクト化、入口、開発ランチャー。C++ 版ではさらに、ソケット・イベントループ・ワーカースレッド・TLS・停止の合図、JSON と URL、ファイルの追従、暗号の包み (Ed25519・PASETO v4.public の検証と公開鍵の定期取得)、JS 互換の文字列処理、HTML の組み立てを持つ。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
@@ -105,6 +105,9 @@
     },
     {
       "pathPattern": "(^|/)spec/feature/html-markup\\.md$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/msvc-hardening\\.md$"
     }
   ]
 }

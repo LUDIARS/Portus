@@ -4,3 +4,8 @@ dist-test/
 package-lock.json
 *.log
 cpp/build*/
+# Anatomia の解析結果 (ドメインの正本は spec/domains/、層の宣言だけを置く)
+.anatomia/*
+!.anatomia/layers.json
+spec/data/domain-map/
+spec/data/generated/anatomia/
