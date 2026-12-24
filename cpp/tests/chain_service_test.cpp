@@ -362,7 +362,7 @@ TEST(chain_service_durable, "チェーンの受付: durable は、受付を保�
 		f.store_works = true;
 		const ChainWork work = f.wait_begun();
 		start_with(work, "scene-graph");
-		const ChainEnvelope pending = envelope_of(one(peer));
+		const ChainEnvelope pending = envelope_of(peer.wait_for(1));	//規定時間は過ぎているので、続きの push が一緒に届くことがある
 		CHECK(pending.state == ChainState::pending);
 		ask_cancel(peer, 2, "c-1");
 		peer.wait_for(2);
