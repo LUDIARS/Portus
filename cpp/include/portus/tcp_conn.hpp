@@ -13,7 +13,14 @@ struct ssl_st;
 
 namespace portus {
 
+class TlsMutualContext;
 class TlsServerContext;
+
+//相互認証の TLS で確かめた相手
+struct TlsPeer {
+	std::string name;		//verify_peer の答え (サービスコードなど)
+	std::string key_sha256;	//公開鍵の指紋。資格情報が接続の鍵に結び付いているかを照合する
+};
 
 //接続済みソケット 1 本の非ブロッキング入出力。全メソッドはループスレッドから呼ぶ
 //  送信待ちが max_buffered を超えたら (遅い相手にメモリを取られないよう) 切断する
@@ -38,8 +45,15 @@ public:
 	//start の前に呼ぶ。クライアント側の TLS で包む。証明書を検証し、host (名前か IP アドレス) と一致しなければ閉じる
 	//  context は検証を有効にしたもの (tls_client_context)。準備できなければ std::runtime_error
 	void enable_tls_client(const std::shared_ptr<ssl_ctx_st>& context, const std::string& host);
+	//start の前に呼ぶ。両端が証明書を示し合う TLS で包む。向き (client / server) は context が決める。準備できなければ std::runtime_error
+	//  client のハンドシェイクは、相手がこちらの証明書を確かめる前に終わる。断られたときは、set_on_secure の後に閉じる
+	void enable_tls_mutual(const std::shared_ptr<const TlsMutualContext>& context);
+	void set_on_secure(CloseFn fn);	//TLS のハンドシェイクが終わったときに 1 回。どの on_data よりも前
 	bool tls() const { return tls_ != nullptr; }
-	const std::string& tls_failure() const { return tls_failure_; }	//TLS のハンドシェイクで閉じたときの理由。ほかの理由で閉じたなら空
+	const TlsPeer& tls_peer() const { return tls_peer_; }	//相互認証の相手。ハンドシェイクが終わるまでは使わない
+	//TLS のハンドシェイクで閉じたときの理由。ほかの理由で閉じたなら空
+	//  相互認証の接続では、ハンドシェイクの後に TLS の誤りか警告 (証明書を断られたなど) で閉じたときも入る
+	const std::string& tls_failure() const { return tls_failure_; }
 
 	void start();
 	void write(const std::string& data);
@@ -72,6 +86,7 @@ private:
 	std::shared_ptr<DataFn> on_data_;
 	std::shared_ptr<CloseFn> on_close_;
 	std::shared_ptr<CloseFn> on_drain_;
+	std::shared_ptr<CloseFn> on_secure_;
 	std::string out_;
 	std::size_t out_pos_ = 0;
 	std::uint64_t sent_ = 0;
@@ -81,6 +96,7 @@ private:
 	bool peer_eof_ = false;
 	std::unique_ptr<Tls> tls_;
 	std::string tls_failure_;
+	TlsPeer tls_peer_;
 };
 
 }
