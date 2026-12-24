@@ -89,8 +89,9 @@ void ChainHost::answer(Entry& entry, const Waiting& waiting, ChainHostOutput& ou
 	const bool is_target = entry.target && entry.target->to == waiting.to;
 	const bool restricted = entry.subject_lost && !waiting.after_revoke;
 	const bool withheld = restricted && !entry.tree.revoked();	//失効の前に終わっていた。結果は、認証し直した要求にだけ見せる
+	const bool root_only = restricted || entry.values_lost;
 	if (withheld) out.frames.push_back(ChainOutgoing{ waiting.to, ServiceFrameKind::error, {}, ChainError::unauthenticated });
-	else send_pieces(waiting.to, ServiceFrameKind::response, restricted ? shown_root(entry) : shown_envelope(entry, waiting.after_seq), is_target, out);
+	else send_pieces(waiting.to, ServiceFrameKind::response, root_only ? shown_root(entry) : shown_envelope(entry, waiting.after_seq), is_target, out);
 	if (!is_target) {
 		out.released.push_back(waiting.to);
 		return;

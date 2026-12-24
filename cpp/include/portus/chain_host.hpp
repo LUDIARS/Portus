@@ -38,6 +38,7 @@ struct ChainOperation {
 	std::int64_t timeout_ms = 0;	//既定は無い。必ず宣言する
 	std::int64_t retain_ms = kChainDefaultRetainMs;
 	bool durable = false;		//再起動の後も残す。副作用のある操作は true。cancel の答えも、save を済ませてから送る
+	bool status_only = false;	//仕様の durable: status-only。残してはいけない値を返す操作で、durable と一緒に立てる。record に値を入れず、再起動の後は二度動かないことだけを守る
 	bool cancellable = false;	//CancelChain を受ける。契約が自分の取消を持つなら false のまま
 	bool read_only = false;		//副作用が無い
 	std::size_t required_units = 1;	//必ず作る単位の数 (根を含む)
@@ -104,7 +105,7 @@ struct ChainHostOptions {
 	std::function<bool(const std::string& subject)> subject_valid;	//送る直前に呼ぶ。偽なら失効として扱う。空なら確かめない
 };
 
-//再起動の後に戻すための記録。Json にして保存する
+//再起動の後に戻すための記録。Json にして保存する。status_only の操作では、単位の key・result・req・res と data の中身を含まない
 struct ChainRecord {
 	ChainKey key;
 	std::string subject;
@@ -114,7 +115,7 @@ struct ChainRecord {
 	std::string cancel_id;
 	std::uint16_t operation = 0;
 	std::uint16_t contract_version = 0;
-	ChainEnvelope envelope;	//全単位
+	ChainEnvelope envelope;	//全単位。status_only で成功していれば、data は空の map
 };
 Json to_json(const ChainRecord& record);
 ChainParsed<ChainRecord> parse_chain_record(const Json& json) noexcept;
@@ -158,6 +159,7 @@ public:
 	std::optional<ChainRecord> record(const ChainKey& key);
 	void saved(const ChainKey& key, std::uint64_t seq, std::int64_t now_ms, ChainHostOutput& out);
 	//起動時に、受付を始める前に呼ぶ。途中だったチェーンは interrupted で終える。偽なら記録が使えない
+	//  status_only では、終わっていたものは識別の記録だけになり (gone)、途中だったものは、保存が済んでから根の行だけで答える
 	[[nodiscard]] bool restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out);
 
 	std::size_t active() const { return active_; }
@@ -199,6 +201,7 @@ private:
 		std::optional<Shown> saved;
 		std::size_t counted_bytes = 0;
 		std::set<std::uint64_t> connections;	//この項目を指している接続
+		bool values_lost = false;	//status_only で再起動した。根の行だけで答える
 		bool subject_lost = false;	//利用者の証明が失効した。その前に来た要求へは、根の行だけを送る
 		std::optional<std::int64_t> timer_ms;
 	};

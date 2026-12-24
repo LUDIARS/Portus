@@ -27,7 +27,7 @@ inline bool is_peer(const ChainPeer& peer) {
 //宣言の誤り (サービスの側の誤り)
 inline bool is_declared(const ChainOperation& operation) {
 	return chain_name_valid(operation.root_name) && operation.timeout_ms > 0 && operation.wait_ms > 0 && operation.retain_ms >= 0
-		&& operation.required_units > 0 && operation.required_depth > 0;
+		&& operation.required_units > 0 && operation.required_depth > 0 && (operation.durable || !operation.status_only);
 }
 
 }
