@@ -8,6 +8,7 @@
 namespace portus::pg {
 // Joinable threads for connection attempts, so no attempt outlives the pool that started it.
 // Each attempt holds a pool slot, so at most capacity threads run at once.
+// Thread-safety: thread-safe — mutex_ guards entries_, and threads are joined outside the lock.
 class ConnectorThreads {
 public:
     // Creates the OS thread that runs body. The pool uses std::thread; tests inject a failing one.

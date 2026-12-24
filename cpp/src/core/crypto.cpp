@@ -1,6 +1,7 @@
 // Domain: foundation-runtime
 #include "portus/crypto.hpp"
 
+#include <climits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -28,8 +29,26 @@ namespace {
 	throw std::runtime_error(std::string("crypto: ") + what);
 }
 
+//OpenSSL の int の長さへ渡す。収まらない長さを static_cast だけで渡すと、短い長さや負の数に化けて一部だけが処理される
+int int_length(std::size_t size) {
+	if (size > static_cast<std::size_t>(INT_MAX)) fail("input too large");
+	return static_cast<int>(size);
+}
+
+//OpenSSL のバイト列 (unsigned char) と std::string の間の読み替えは、次の 3 つだけで行う
 const unsigned char* bytes(std::string_view s) {
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 	return reinterpret_cast<const unsigned char*>(s.data());
+}
+
+unsigned char* writable_bytes(std::string& s) {
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API が書き込むバイト型への読み替え (§C2.5)
+	return reinterpret_cast<unsigned char*>(s.data());
+}
+
+std::string to_string(const unsigned char* data, std::size_t size) {
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL が書いたバイト型からの読み替え (§C2.5)
+	return std::string(reinterpret_cast<const char*>(data), size);
 }
 
 template <class T, void (*Free)(T*)>
@@ -79,7 +98,7 @@ public:
 
 	unsigned char** data_out() { return &data_; }
 	long* size_out() { return &size_; }
-	std::string copy() const { return std::string(reinterpret_cast<const char*>(data_), static_cast<std::size_t>(size_)); }
+	std::string copy() const { return to_string(data_, static_cast<std::size_t>(size_)); }
 
 private:
 	unsigned char* data_ = nullptr;
@@ -115,7 +134,7 @@ std::string digest(const EVP_MD* md, std::string_view data) {
 	unsigned char out[EVP_MAX_MD_SIZE];
 	unsigned int len = 0;
 	if (EVP_Digest(data.data(), data.size(), out, &len, md, nullptr) != 1) fail("digest failed");
-	return std::string(reinterpret_cast<char*>(out), len);
+	return to_string(out, len);
 }
 
 //公開鍵 (必須) と秘密鍵 (任意) から EVP_PKEY を作る
@@ -148,8 +167,9 @@ PkeyPtr make_p256(std::string_view public_key, std::string_view private_key) {
 }
 
 std::string random_bytes(std::size_t n) {
+	const int length = int_length(n);
 	std::string out(n, '\0');
-	if (n > 0 && RAND_bytes(reinterpret_cast<unsigned char*>(&out[0]), static_cast<int>(n)) != 1) fail("random failed");
+	if (n > 0 && RAND_bytes(writable_bytes(out), length) != 1) fail("random failed");
 	return out;
 }
 
@@ -164,8 +184,8 @@ std::string sha256(std::string_view data) {
 std::string hmac_sha256(std::string_view key, std::string_view data) {
 	unsigned char out[EVP_MAX_MD_SIZE];
 	unsigned int len = 0;
-	if (!HMAC(EVP_sha256(), key.data(), static_cast<int>(key.size()), bytes(data), data.size(), out, &len)) fail("hmac failed");
-	return std::string(reinterpret_cast<char*>(out), len);
+	if (!HMAC(EVP_sha256(), key.data(), int_length(key.size()), bytes(data), data.size(), out, &len)) fail("hmac failed");
+	return to_string(out, len);
 }
 
 std::string hkdf_sha256(std::string_view salt, std::string_view ikm, std::string_view info, std::size_t length) {
@@ -174,10 +194,10 @@ std::string hkdf_sha256(std::string_view salt, std::string_view ikm, std::string
 	std::size_t len = length;
 	if (!ctx || EVP_PKEY_derive_init(ctx.get()) != 1
 		|| EVP_PKEY_CTX_set_hkdf_md(ctx.get(), EVP_sha256()) != 1
-		|| EVP_PKEY_CTX_set1_hkdf_salt(ctx.get(), bytes(salt), static_cast<int>(salt.size())) != 1
-		|| EVP_PKEY_CTX_set1_hkdf_key(ctx.get(), bytes(ikm), static_cast<int>(ikm.size())) != 1
-		|| EVP_PKEY_CTX_add1_hkdf_info(ctx.get(), bytes(info), static_cast<int>(info.size())) != 1
-		|| EVP_PKEY_derive(ctx.get(), reinterpret_cast<unsigned char*>(&out[0]), &len) != 1) {
+		|| EVP_PKEY_CTX_set1_hkdf_salt(ctx.get(), bytes(salt), int_length(salt.size())) != 1
+		|| EVP_PKEY_CTX_set1_hkdf_key(ctx.get(), bytes(ikm), int_length(ikm.size())) != 1
+		|| EVP_PKEY_CTX_add1_hkdf_info(ctx.get(), bytes(info), int_length(info.size())) != 1
+		|| EVP_PKEY_derive(ctx.get(), writable_bytes(out), &len) != 1) {
 		fail("hkdf failed");
 	}
 	return out;
@@ -185,13 +205,14 @@ std::string hkdf_sha256(std::string_view salt, std::string_view ikm, std::string
 
 std::string aes128gcm_encrypt(std::string_view key, std::string_view nonce, std::string_view plaintext) {
 	if (key.size() != 16 || nonce.size() != 12) fail("aes128gcm needs 16-byte key and 12-byte nonce");
+	const int plaintext_length = int_length(plaintext.size());
 	CipherCtxPtr ctx(EVP_CIPHER_CTX_new());
 	std::string out(plaintext.size() + 16, '\0');
-	unsigned char* dst = reinterpret_cast<unsigned char*>(&out[0]);
+	unsigned char* dst = writable_bytes(out);
 	int len = 0;
 	int tail = 0;
 	if (!ctx || EVP_EncryptInit_ex(ctx.get(), EVP_aes_128_gcm(), nullptr, bytes(key), bytes(nonce)) != 1
-		|| EVP_EncryptUpdate(ctx.get(), dst, &len, bytes(plaintext), static_cast<int>(plaintext.size())) != 1
+		|| EVP_EncryptUpdate(ctx.get(), dst, &len, bytes(plaintext), plaintext_length) != 1
 		|| EVP_EncryptFinal_ex(ctx.get(), dst + len, &tail) != 1
 		|| EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_GET_TAG, 16, dst + plaintext.size()) != 1) {
 		fail("aes128gcm failed");
@@ -207,7 +228,7 @@ std::string p256_public_from_private(std::string_view private_key) {
 	std::string out(65, '\0');
 	const bool ok = d && point
 		&& EC_POINT_mul(group, point, d.get(), nullptr, nullptr, nullptr) == 1
-		&& EC_POINT_point2oct(group, point, POINT_CONVERSION_UNCOMPRESSED, reinterpret_cast<unsigned char*>(&out[0]), 65, nullptr) == 65;
+		&& EC_POINT_point2oct(group, point, POINT_CONVERSION_UNCOMPRESSED, writable_bytes(out), 65, nullptr) == 65;
 	EC_POINT_free(point);
 	EC_GROUP_free(group);
 	if (!ok) fail("invalid P-256 private key");
@@ -224,7 +245,7 @@ P256KeyPair p256_generate() {
 
 	P256KeyPair pair;
 	pair.private_key.assign(32, '\0');
-	if (BN_bn2binpad(d.get(), reinterpret_cast<unsigned char*>(&pair.private_key[0]), 32) != 32) fail("key export failed");
+	if (BN_bn2binpad(d.get(), writable_bytes(pair.private_key), 32) != 32) fail("key export failed");
 	pair.public_key = p256_public_from_private(pair.private_key);
 	return pair;
 }
@@ -237,7 +258,7 @@ std::string p256_ecdh(const P256KeyPair& own, std::string_view peer_public) {
 	std::size_t len = out.size();
 	if (!ctx || EVP_PKEY_derive_init(ctx.get()) != 1
 		|| EVP_PKEY_derive_set_peer(ctx.get(), peer.get()) != 1
-		|| EVP_PKEY_derive(ctx.get(), reinterpret_cast<unsigned char*>(&out[0]), &len) != 1 || len != 32) {
+		|| EVP_PKEY_derive(ctx.get(), writable_bytes(out), &len) != 1 || len != 32) {
 		fail("ecdh failed");
 	}
 	return out;
@@ -258,7 +279,7 @@ std::string p256_sign_sha256(const P256KeyPair& key, std::string_view message) {
 	ECDSA_SIG* sig = d2i_ECDSA_SIG(nullptr, &p, static_cast<long>(der_len));
 	if (!sig) fail("sign failed");
 	std::string out(64, '\0');
-	unsigned char* dst = reinterpret_cast<unsigned char*>(&out[0]);
+	unsigned char* dst = writable_bytes(out);
 	const bool ok = BN_bn2binpad(ECDSA_SIG_get0_r(sig), dst, 32) == 32 && BN_bn2binpad(ECDSA_SIG_get0_s(sig), dst + 32, 32) == 32;
 	ECDSA_SIG_free(sig);
 	if (!ok) fail("sign failed");
@@ -306,7 +327,7 @@ std::optional<std::string> ed25519_public_from_pem(std::string_view pem) {
 	if (!key || EVP_PKEY_is_a(key.get(), "ED25519") != 1) return std::nullopt;
 	std::string out(32, '\0');
 	std::size_t len = out.size();
-	if (EVP_PKEY_get_raw_public_key(key.get(), reinterpret_cast<unsigned char*>(&out[0]), &len) != 1 || len != 32) return std::nullopt;
+	if (EVP_PKEY_get_raw_public_key(key.get(), writable_bytes(out), &len) != 1 || len != 32) return std::nullopt;
 	return out;
 }
 

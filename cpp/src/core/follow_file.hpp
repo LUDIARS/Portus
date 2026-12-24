@@ -22,6 +22,7 @@
 namespace portus::detail {
 
 // Owns one platform file handle and translates metadata and positional reads.
+// Thread-safety: thread-safe — reads take an explicit offset (POSIX pread; a mutex guards the file pointer on Windows).
 class FollowFile {
 public:
 	// Acquire a native handle, which remains owned until destruction.

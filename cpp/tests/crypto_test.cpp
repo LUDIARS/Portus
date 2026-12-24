@@ -9,6 +9,7 @@
 #include <openssl/rsa.h>
 #include <openssl/x509.h>
 
+#include <climits>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -290,4 +291,11 @@ TEST(hex_decode_cases, "16 進の復号: 偶数長の 16 進だけを受ける")
 	CHECK(!hex_decode("zz", out));
 	CHECK(!hex_decode("0g", out));
 	CHECK(!hex_decode(" 00", out));
+}
+
+TEST(random_bytes_length, "乱数: 頼んだ長さだけ作り、OpenSSL の int に収まらない長さは確保の前に断る") {
+	CHECK(random_bytes(0).empty());
+	CHECK_EQ(random_bytes(32).size(), std::size_t{ 32 });
+	CHECK(random_bytes(32) != random_bytes(32));
+	CHECK_THROWS(random_bytes(static_cast<std::size_t>(INT_MAX) + 1));
 }
