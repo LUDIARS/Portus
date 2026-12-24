@@ -106,6 +106,12 @@ void ChainInbox::close_plain(std::uint32_t request_id) {
 	slots_.erase(request_id);
 }
 
+ChainInbox::Waits ChainInbox::waits_for(std::uint32_t request_id) const {
+	const auto found = slots_.find(request_id);
+	if (found == slots_.end()) return Waits::nothing;
+	return found->second.call ? Waits::chain : Waits::plain;
+}
+
 //後の要求が答えられたら、前の要求の番号は、自分の答えさえ受け取っていれば使い終わる
 void ChainInbox::release_older(const std::shared_ptr<ChainCall>& call, std::uint64_t order) {
 	std::erase_if(slots_, [&](auto& item) {

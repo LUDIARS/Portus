@@ -46,6 +46,8 @@
 
 呼ぶ側は、チェーンごとに `ChainCall`、接続ごとに `ChainInbox` を持つ。`ChainInbox::on_disconnect` が返したチェーンと、`check_due` を過ぎたチェーンに `ReadChain` を送る (番号は `open_read` で取る)。`ReadChain` が error で返っても、元の仕事が断られたとは限らない (`Received::read`)。`refuse` で単位を終えず、結果は不明として扱う。
 
+1 本の接続の両端が呼び合うときは、どちらの端も `ChainHost` と `ChainInbox` を 1 つずつ持ち、届いたフレームを `service_frame_side` で振り分ける。`requestId` は要求を出した側ごとの番号なので、両端で同じ値になってよい。呼ばれた側が、同じチェーンの続きとして同じ接続で呼び返してもよい。チェーンでない答え (`CancelChain` など) は、`ChainInbox::waits_for` で解析の前に見分ける。
+
 画面からの HTTPS の要求は、`ChainDestination::answer_only` を立てて渡す。答えるだけで、push の届け先にならない。続きは WebSocket で届いた `ReadChain` へ push で送る。
 
 ## 木と台帳の、仕様が任せている点
@@ -71,5 +73,6 @@
 - C-4 仕様の例の封筒を読み、書き直すと同じ値になる
 - C-5 仕様の「受け入れケース」のうち、入出力と認証によらないものを満たす (`chain_tree_test`、`chain_host_test`、`chain_call_test`)
 - C-6 無作為な進行・切断・送信待ち・分割・取消・期限の後、呼ぶ側と呼ばれた側の木が一致する (`chain_random_test`)
+- C-7 1 本の接続の両端が、同じ番号で呼び合い、同じチェーンの中で呼び返しても混ざらない (`chain_duplex_test`)
 
 復号の入口ごとに fuzz のハーネス (`cpp/fuzz/chain/`) を置く。コーパスは CTest の `fuzz_corpus_*` が全件流す。libFuzzer で回すときは clang で `-DPORTUS_BUILD_FUZZERS=ON -DCMAKE_CXX_FLAGS="-fsanitize=fuzzer-no-link,address,undefined"` を付け、`fuzz_cbor` などを実行する。

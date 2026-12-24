@@ -74,6 +74,14 @@ public:
 	std::uint32_t open_plain();
 	void close_plain(std::uint32_t request_id);
 
+	//届いた答えを解析する前に、何への答えかを引く
+	enum class Waits {
+		nothing,	//待っていない。push なら捨て、response と error なら接続を切る
+		chain,		//封筒を読んで on_response / on_push へ
+		plain,		//チェーンでない要求 (CancelChain など)。形は呼び出し側が知っている
+	};
+	Waits waits_for(std::uint32_t request_id) const;
+
 	enum class Verdict {
 		advanced,	//call が進んだ
 		ignored,	//捨てた。接続は保つ
