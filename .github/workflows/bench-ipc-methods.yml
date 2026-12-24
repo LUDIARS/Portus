@@ -1,0 +1,40 @@
+# プロセス間通信の方式を比べる (この枝だけの物。main には入れない)
+name: bench-ipc-methods
+
+on:
+  push:
+    branches: ['bench/ipc-methods']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-ipc-methods
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S bench/ipc-methods -B build
+      - run: cmake --build build --config Release
+      - name: Measure
+        shell: bash
+        run: |
+          for i in 1 2 3; do echo "run,$i"; ./build/Release/bench_methods.exe 0.5; done
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cmake -S bench/ipc-methods -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build
+      - name: Measure
+        run: |
+          for i in 1 2 3; do echo "run,$i"; ./build/bench_methods 0.5; done
