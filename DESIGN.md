@@ -135,6 +135,7 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | チェーンが持つ値 (1 つ / 1 チェーン) | body の上限の 1/4・入れ子 12 / 4MiB (`ChainHostOptions`) | 値を入れない (`too_large`) |
 | 保持しているチェーンの大きさ (全体 / 呼び出し元ごと) | 256MiB / 64MiB (`ChainHostOptions`。値と、単位ごとに 768 バイト) | 新しい受付を `CHAIN_BUSY` で断る |
 | 呼ぶ側が持つ 1 チェーンの単位 / 値 | 渡した `unitLimit` / 8MiB (`ChainCallTiming::max_bytes`) | 相手の誤りとして接続を切る |
+| 相互認証の TLS で相手が示す証明書 | 32KiB | ハンドシェイクの失敗 |
 
 ログのメモリは待ち行列の**件数** (8192 件) でだけ抑えている。1 件の `msg` と `fields` の大きさには上限が無く、`Logger::log` は `msg` をそのまま写して積む (呼び出し側は外部入力をそのまま `msg` に入れない)。
 Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出す 1 行の `msg` の上限で、メモリの上限ではない ([仕様](spec/feature/vestigium-augur.md) §1.3)。
@@ -150,7 +151,7 @@ cpp/
   include/augur/    Augur 契約の C++ 実行時 (生成物。spec/feature/vestigium-augur.md)
 
   土台 (infrastructure)
-  src/core/         platform.hpp / socket.cpp (socket_win.cpp / socket_posix.cpp) / event_loop.cpp / thread_pool.cpp / stop_signal.cpp (stop_signal_win.cpp / stop_signal_posix.cpp) / tcp_conn.cpp / tls.cpp / tls_client.cpp / crypto.cpp / encoding.cpp / url.cpp / env.cpp / id.cpp / util.cpp / file_follow.cpp / follow_file.cpp (follow_file_win.cpp / follow_file_posix.cpp) / civil_date.hpp
+  src/core/         platform.hpp / socket.cpp (socket_win.cpp / socket_posix.cpp) / event_loop.cpp / thread_pool.cpp / stop_signal.cpp (stop_signal_win.cpp / stop_signal_posix.cpp) / tcp_conn.cpp / tls.cpp / tls_identity.cpp / tls_client.cpp / tls_mutual.cpp (相互認証) / crypto.cpp / encoding.cpp / url.cpp / env.cpp / id.cpp / util.cpp / file_follow.cpp / follow_file.cpp (follow_file_win.cpp / follow_file_posix.cpp) / civil_date.hpp
                     json.cpp / json_parse.cpp / json_parse_meter.cpp / json_number_read.cpp / json_object_builder.cpp / json_write.cpp / json_number.cpp / json_key_order.cpp / json_wtf8.cpp
   src/text/         iso8601.cpp / js_number.cpp / utf8_decode.cpp / ecma_space.cpp (JS と同じ値になる文字列処理) / markup.cpp (HTML の組み立て)
   src/log/          record.cpp (マスク) / format.cpp / sink.cpp / async_sink.cpp / logger.cpp / vestigium_sink.cpp / vestigium_format.cpp / vestigium_text.cpp / vestigium_day.cpp / vestigium_paths.cpp / vestigium_sweep.cpp / vestigium_os_win.cpp / vestigium_os_posix.cpp (Vestigium 形式) / append_file.cpp / append_handle.cpp (追記専用ハンドル) / ecmascript_blank.cpp

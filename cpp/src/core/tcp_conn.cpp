@@ -9,6 +9,7 @@
 #include <openssl/ssl.h>
 
 #include "portus/tls.hpp"
+#include "portus/tls_mutual.hpp"
 #include "tls_client.hpp"
 
 namespace portus {
@@ -21,6 +22,7 @@ struct TcpConn::Tls {
 	BIO* rbio = nullptr;
 	BIO* wbio = nullptr;
 	std::string plain;			//ハンドシェイクが終わるまで待たせる平文
+	bool mutual = false;		//相互認証の接続
 	bool resume_posted = false;	//読み止めの解除後、OpenSSL 内に残った平文を渡す仕事を積んだ
 
 	~Tls() {
@@ -57,6 +59,10 @@ void TcpConn::set_on_drain(CloseFn fn) {
 	on_drain_ = fn ? std::make_shared<CloseFn>(std::move(fn)) : nullptr;
 }
 
+void TcpConn::set_on_secure(CloseFn fn) {
+	on_secure_ = fn ? std::make_shared<CloseFn>(std::move(fn)) : nullptr;
+}
+
 void TcpConn::set_max_buffered(std::size_t max_buffered) {
 	max_buffered_ = max_buffered;
 }
@@ -91,9 +97,20 @@ void TcpConn::enable_tls_client(const std::shared_ptr<ssl_ctx_st>& context, cons
 	if (!tls_expect_host(ssl, host)) throw std::runtime_error(tls_error_text("cannot configure session"));
 }
 
+void TcpConn::enable_tls_mutual(const std::shared_ptr<const TlsMutualContext>& context) {
+	SSL* ssl = tls_open(context->native_handle(), context);
+	tls_->mutual = true;
+	//証明書の検証 (TlsMutualContext) が、確かめた相手をここへ入れる。SSL は this より先に無くなる
+	if (SSL_set_app_data(ssl, &tls_peer_) != 1) throw std::runtime_error(tls_error_text("cannot configure session"));
+	if (context->role() == TlsRole::server) SSL_set_accept_state(ssl);
+	else SSL_set_connect_state(ssl);
+}
+
 void TcpConn::start() {
 	std::shared_ptr<TcpConn> self = shared_from_this();
 	loop_.add(fd_, kRead, [self](unsigned events) { self->handle_io(events); });
+	//client は、送るものが無くてもこちらからハンドシェイクを始める
+	if (tls_ && tls_->mutual && !SSL_is_server(tls_->ssl) && tls_advance(false)) flush();
 }
 
 void TcpConn::update_interest() {
@@ -168,6 +185,10 @@ bool TcpConn::tls_advance(bool read) {
 			if (!closed()) close();
 			return false;
 		}
+		//終わるのは届いた暗号文を処理しているとき (ループから直接) だけなので、持ち主の処理は入れ子にならない
+		const std::shared_ptr<CloseFn> secure = std::move(on_secure_);
+		if (secure && *secure) (*secure)();
+		if (closed() || !tls_) return false;
 	}
 
 	//ハンドシェイク前に書かれた平文を暗号化する。メモリ BIO への書き込みは止まらない
@@ -193,6 +214,7 @@ bool TcpConn::tls_advance(bool read) {
 		}
 		const int err = SSL_get_error(t.ssl, r);
 		if (err == SSL_ERROR_WANT_READ) break;
+		if (t.mutual && err == SSL_ERROR_SSL) tls_failure_ = tls_error_text("connection failed");
 		ERR_clear_error();
 		if (err == SSL_ERROR_ZERO_RETURN) {
 			//相手が close_notify を送った。残りの応答を送り切ってから閉じる
@@ -272,6 +294,7 @@ void TcpConn::close() {
 	on_close_.reset();
 	on_data_.reset();
 	on_drain_.reset();
+	on_secure_.reset();
 	if (cb && *cb) (*cb)();
 }
 
