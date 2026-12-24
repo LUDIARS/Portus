@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-#include "portus/cbor.hpp"
+#include "value_size.hpp"
 
 namespace portus {
 
@@ -44,11 +44,9 @@ void ChainTree::touch(Node& node, bool urgent) {
 
 //大きさを数えて受け入れる。上限を超えるか、CBOR にできない値なら偽
 bool ChainTree::charge(const Json& value) {
-	CborLimits limits;
-	limits.max_bytes = (std::min)(options_.max_value_bytes, options_.max_total_bytes - value_bytes_);
-	const auto encoded = cbor_encode(value, limits);
-	if (!encoded.bytes) return false;
-	value_bytes_ += encoded.bytes->size();
+	const auto size = chain_detail::value_bytes(value, (std::min)(options_.max_value_bytes, options_.max_total_bytes - value_bytes_));
+	if (!size) return false;
+	value_bytes_ += *size;
 	return true;
 }
 
@@ -61,14 +59,21 @@ std::size_t ChainTree::units_left() const {
 	return options_.unit_limit > used ? options_.unit_limit - used : 0;
 }
 
+std::optional<std::size_t> ChainTree::call_limit(std::string_view unit) const {
+	const auto index = index_of(unit);
+	if (!index || nodes_[*index].granted == 0) return std::nullopt;
+	return nodes_[*index].granted;
+}
+
 ChainTree::Added ChainTree::add(std::string_view parent, const UnitSpec& spec, std::int64_t now_ms) {
 	const auto parent_index = index_of(parent);
 	if (!parent_index) return { ChainChange::no_unit, {} };
 	const Node& owner = nodes_[*parent_index];
 	if (owner.foreign || owner.granted > 0) return { ChainChange::invalid, {} };
-	if (is_terminal(owner.row.status) || owner.own_failure || stopping()) return { ChainChange::wrong_state, {} };
+	if (is_terminal(owner.row.status) || owner.own_failure || owner.own_cancelled || stopping()) return { ChainChange::wrong_state, {} };
 	const bool calls = spec.req.has_value();
 	if (!chain_name_valid(spec.name) || (!spec.key.empty() && !chain_id_valid(spec.key)) || calls != (spec.call_unit_limit > 0)) return { ChainChange::invalid, {} };
+	if (calls && !unit_request_valid(*spec.req)) return { ChainChange::invalid, {} };
 	if (!spec.after.empty()) {
 		const auto after = index_of(spec.after);
 		if (!after || *after == 0 || nodes_[*after].foreign || nodes_[*after].parent != *parent_index) return { ChainChange::invalid, {} };
@@ -103,14 +108,8 @@ ChainTree::Added ChainTree::add(std::string_view parent, const UnitSpec& spec, s
 	}
 	touch(nodes_[index], false);
 	//待つ相手がもう失敗していれば、足した時点で skipped になる
-	if (!spec.after.empty()) {
-		const Node& after = nodes_[*index_of(spec.after)];
-		if (is_terminal(after.row.status) && !is_ready(index) && nodes_[*parent_index].row.status == UnitStatus::running) {
-			end(index, Outcome{ UnitStatus::skipped, std::nullopt, std::nullopt, after.by_cancel }, now_ms);
-			return { ChainChange::ok, *unit };
-		}
-	}
-	queue_ready(index);
+	if (misses_after(index)) stop(index, nodes_[*index_of(spec.after)].by_cancel, now_ms);
+	else queue_ready(index);
 	return { ChainChange::ok, *unit };
 }
 
@@ -168,7 +167,7 @@ ChainChange ChainTree::fail(std::string_view unit, ChainProblem problem, UnitEff
 	const auto index = index_of(unit);
 	if (!index) return ChainChange::no_unit;
 	Node& node = nodes_[*index];
-	if (node.foreign || !chain_name_valid(problem.kind)) return ChainChange::invalid;
+	if (node.foreign || !chain_problem_valid(problem)) return ChainChange::invalid;
 	if (is_terminal(node.row.status) || node.own_failure) return ChainChange::wrong_state;
 	node.own_failure = std::move(problem);
 	node.own_effect = effect;

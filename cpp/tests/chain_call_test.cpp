@@ -41,7 +41,7 @@ ChainEnvelope envelope(ChainState state, std::uint64_t seq, std::vector<ChainUni
 }
 
 std::shared_ptr<ChainCall> call(std::string chain = "c-81") {
-	return std::make_shared<ChainCall>(context(std::move(chain)), ChainCallTiming{ 1000, 60000, 2000 }, 0);
+	return std::make_shared<ChainCall>(context(std::move(chain)), ChainCallTiming{ 1000, 60000, 2000, 4096 }, 0);
 }
 
 const ChainEnvelope kPending = envelope(ChainState::pending, 2, { row("1", UnitStatus::running, 1), row("1.1", UnitStatus::running, 2) });
@@ -123,7 +123,7 @@ TEST(chain_inbox_moved, "chain_call: 届け先を移したら、両方の応答�
 		ChainInbox inbox;
 		const auto one = call();
 		const auto original = inbox.open(one);
-		const auto read = inbox.open(one);
+		const auto read = inbox.open_read(one);
 		CHECK(inbox.on_response(original_first ? original : read, kPending, 1).verdict == Verdict::advanced);
 		CHECK_EQ(inbox.waiting(), 2u);
 		CHECK(inbox.on_response(original_first ? read : original, kPending, 1).verdict == Verdict::ignored);	//新しい行は無い
@@ -144,4 +144,16 @@ TEST(chain_inbox_disconnect, "chain_call: 切れたら、終わっていない�
 	const auto left = inbox.on_disconnect();
 	CHECK(left.size() == 1 && left[0] == one);
 	CHECK_EQ(inbox.waiting(), 0u);
+}
+
+TEST(chain_call_bounds, "chain_call: 渡した unitLimit と、値の合計の上限を超える相手を誤りとして扱う") {
+	ChainContext small = context();
+	small.unit_limit = 2;
+	ChainCall one(small, ChainCallTiming{ 1000, 60000, 2000, 100 }, 0);
+	CHECK_EQ(one.apply(kPending, 1), ChainCall::Applied::advanced);
+	CHECK_EQ(one.apply(envelope(ChainState::pending, 3, { row("1.2", UnitStatus::running, 3) }), 1), ChainCall::Applied::broken);
+	ChainCall two(context(), ChainCallTiming{ 1000, 60000, 2000, 100 }, 0);
+	ChainUnit large = row("1.1", UnitStatus::running, 1);
+	large.result = Json::object({ { "x", std::string(200, 'x') } });
+	CHECK_EQ(two.apply(envelope(ChainState::pending, 1, { large }), 1), ChainCall::Applied::broken);
 }

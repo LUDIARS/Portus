@@ -74,8 +74,9 @@ struct ChainOutgoing {
 
 struct ChainHostOutput {
 	std::vector<ChainOutgoing> frames;	//この順に送る
-	std::vector<ChainKey> check;		//台帳が木を止めた。take_stops を見る
-	std::vector<ChainKey> save;			//durable の未保存の変化がある。record を保存し、saved を呼ぶまで何も送らない
+	std::vector<ChainDestination> released;	//frames を送ったら使い終わる requestId。それまでに同じ番号の要求が来たら、接続を切る
+	std::vector<ChainKey> check;		//止めるべき単位がある。木の take_stops を見る (見るまで、進めるたびに出る)
+	std::vector<ChainKey> save;			//durable の未保存の変化がある。record を保存して saved を呼ぶ。送るのは保存した所まで
 	std::vector<ChainKey> forget;		//識別の記録も要らなくなった。保存した record を消してよい
 };
 
@@ -94,8 +95,10 @@ struct ChainHostOptions {
 	std::size_t max_active = 1024;				//終端でないチェーンの数
 	std::size_t max_active_per_service = 256;	//1 つの呼び出し元の分
 	std::size_t max_records = 65536;			//識別の記録の数 (保持しているチェーンを含む)
-	std::size_t max_total_bytes = 256 * 1024 * 1024;	//保持している result と data の合計。超えている間は新しい受付を断る
-	std::size_t max_chain_bytes = 4 * 1024 * 1024;		//1 つのチェーンの分
+	std::size_t max_records_per_service = 16384;
+	std::size_t max_total_bytes = 256 * 1024 * 1024;	//保持しているチェーンの大きさの目安 (値と、単位ごとの固定の分)。超えている間は新しい受付を断る
+	std::size_t max_bytes_per_service = 64 * 1024 * 1024;
+	std::size_t max_chain_bytes = 4 * 1024 * 1024;		//1 つのチェーンの result・data・req.input
 	std::int64_t push_delay_ms = 200;	//開始や追加だけの変化をまとめる時間 (1000 まで)
 	std::function<bool(const std::string& subject)> subject_valid;	//送る直前に呼ぶ。偽なら失効として扱う。空なら確かめない
 };
@@ -127,7 +130,7 @@ public:
 
 	[[nodiscard]] ChainAdmission accept(const ChainPeer& peer, const ChainOperation& operation, const ChainContext& context, std::string digest,
 		const ChainDestination& from, std::int64_t now_ms, ChainHostOutput& out);
-	//断るときだけ error を返す
+	//断るときだけ error を返す。1 つのチェーンに、まだ答えていない要求が 4 つあれば busy
 	[[nodiscard]] std::optional<ChainError> read(const ChainPeer& peer, const ReadChainRequest& request, const ChainDestination& from, std::int64_t now_ms, ChainHostOutput& out);
 	struct CancelResult {
 		std::optional<ChainError> error;
@@ -141,16 +144,17 @@ public:
 	void poll(std::int64_t now_ms, ChainHostOutput& out);
 	std::optional<std::int64_t> next_due() const;
 
-	//ほかのサービスを呼ぶときの ctx。答える前なら残りの規定時間、期限は戻る分だけ早くする
-	std::optional<ChainContext> child_context(const ChainKey& key, const std::string& unit, std::size_t unit_limit, std::int64_t now_ms) const;
+	//ほかのサービスを呼ぶ単位 (req を付けて足したもの) に渡す ctx。答える前なら残りの規定時間、期限は戻る分だけ早くする
+	std::optional<ChainContext> child_context(const ChainKey& key, const std::string& unit, std::int64_t now_ms) const;
 
 	void set_writable(std::uint64_t connection, bool writable, std::int64_t now_ms, ChainHostOutput& out);	//送信待ちが溜まったら false。その間の変化は最新の行にまとまる
 	void drop_connection(std::uint64_t connection);	//仕事は続ける
 	void revoke_subject(const std::string& subject, std::int64_t now_ms, ChainHostOutput& out);
 	void revoke_all_subjects(std::int64_t now_ms, ChainHostOutput& out);	//Cernere とのセッションが切れた
 
-	//durable の保存
-	std::optional<ChainRecord> record(const ChainKey& key) const;
+	//durable の保存。record は今の姿を写し取る。書き終わったら、その envelope.seq を saved に渡す。間に木を進めてよい
+	//  1 つのチェーンの保存は 1 つずつ行う。書けなかったら、record からやり直す
+	std::optional<ChainRecord> record(const ChainKey& key);
 	void saved(const ChainKey& key, std::uint64_t seq, std::int64_t now_ms, ChainHostOutput& out);
 	//起動時に、受付を始める前に呼ぶ。途中だったチェーンは interrupted で終える。偽なら記録が使えない
 	[[nodiscard]] bool restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out);
@@ -171,6 +175,11 @@ private:
 		std::uint64_t sent_seq = 0;
 		bool after_revoke = false;
 	};
+	//送ってよい姿。durable なら保存した所まで
+	struct Shown {
+		ChainEnvelope envelope;	//全単位
+		std::uint64_t urgent_seq = 0;
+	};
 	struct Entry {
 		Entry(std::string subject, const ChainOperation& operation, std::string digest, ChainTree tree)
 			: subject(std::move(subject)), operation(operation), digest(std::move(digest)), tree(std::move(tree)) {}
@@ -185,6 +194,8 @@ private:
 		std::optional<Target> target;
 		std::optional<std::int64_t> push_due_ms;
 		std::uint64_t saved_seq = 0;
+		std::optional<Shown> saving;	//record で渡した姿
+		std::optional<Shown> saved;
 		std::size_t counted_bytes = 0;
 		std::set<std::uint64_t> connections;	//この項目を指している接続
 		bool subject_lost = false;	//利用者の証明が失効した。その前に来た要求へは、根の行だけを送る
@@ -195,23 +206,39 @@ private:
 		std::int64_t until_ms = 0;
 		bool durable = false;
 	};
+	struct Usage {	//呼び出し元 1 つの分
+		std::size_t active = 0;
+		std::size_t records = 0;
+		std::size_t bytes = 0;
+	};
 	using Entries = std::map<ChainKey, Entry>;
 
 	ChainTreeOptions tree_options(const ChainOperation& operation, std::size_t unit_limit) const;
 	std::optional<ChainError> refusal(const ChainKey& key, const ChainOperation& operation, const ChainContext& context, std::int64_t now_ms) const;
 	std::optional<ChainError> find_for(const ChainPeer& peer, const ChainKey& key, Entries::iterator& found);
-	void wait_for_answer(Entries::iterator at, const ChainDestination& from, std::int64_t due_ms, std::uint64_t after_seq);
+	static bool visible_to(const std::string& owner, const ChainPeer& peer) { return owner.empty() || owner == peer.subject; }
+	bool wait_for_answer(Entries::iterator at, const ChainDestination& from, std::int64_t due_ms, std::uint64_t after_seq, ChainHostOutput& out);
 	void advance(Entries::iterator at, std::int64_t now_ms, ChainHostOutput& out);
-	void check_subject(Entries::iterator at, std::int64_t now_ms, ChainHostOutput& out);
+	void check_subject(Entries::iterator at, std::int64_t now_ms);
 	void note_progress(Entries::iterator at, std::int64_t now_ms);
-	void answer(Entry& entry, const Waiting& waiting, ChainHostOutput& out);
+	void answer(Entry& entry, const Waiting& waiting, ChainHostOutput& out) const;
 	void answer_waiting(Entry& entry, std::int64_t now_ms, ChainHostOutput& out);
 	void push_changes(Entry& entry, std::int64_t now_ms, ChainHostOutput& out);
 	void send_pieces(const ChainDestination& to, ServiceFrameKind first, ChainEnvelope envelope, bool rest, ChainHostOutput& out) const;
 	void set_timer(Entries::iterator at);
 	void retire(Entries::iterator at, std::int64_t now_ms, ChainHostOutput& out);
-	void lose_subject(Entries::iterator at, std::int64_t now_ms, ChainHostOutput& out);
+	void lose_subject(Entries::iterator at, std::int64_t now_ms);
 	static bool unsaved(const Entry& entry) { return entry.operation.durable && entry.saved_seq < entry.tree.seq(); }
+	//送ってよい所まで。durable でまだ一度も保存していなければ 0
+	static std::uint64_t shown_seq(const Entry& entry);
+	static std::uint64_t shown_urgent_seq(const Entry& entry);
+	static bool shown_finished(const Entry& entry);
+	static ChainEnvelope shown_envelope(const Entry& entry, std::uint64_t after_seq);
+	static ChainEnvelope shown_root(const Entry& entry);
+	void clear_target(Entry& entry, ChainHostOutput& out) const;
+	void unlink_idle(Entries::iterator at);
+	void count_bytes(Entries::iterator at);
+	void drop_record(const std::string& service);
 	bool blocked(const ChainDestination& to) const { return blocked_.contains(to.connection); }
 
 	ChainHostOptions options_;
@@ -221,7 +248,7 @@ private:
 	std::set<std::pair<std::int64_t, ChainKey>> timers_;
 	std::map<std::uint64_t, std::set<ChainKey>> by_connection_;
 	std::set<std::uint64_t> blocked_;
-	std::map<std::string, std::size_t, std::less<>> active_by_service_;
+	std::map<std::string, Usage, std::less<>> usage_;
 	std::size_t active_ = 0;
 	std::size_t total_bytes_ = 0;
 };

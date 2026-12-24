@@ -442,3 +442,84 @@ TEST(chain_tree_restore, "chain_tree: 保存した封筒から戻すと、終端
 	CHECK(again && again->envelope() == finished);
 	CHECK(!ChainTree::restore(ChainEnvelope{ "c", "1", 1, ChainState::pending, {}, {} }, options(), 1).has_value());
 }
+
+TEST(chain_tree_value_shape, "chain_tree: 封筒に入れると受け手の上限を超える値を、入れる前に断る") {
+	const auto nested = [](int levels) {
+		Json value = 1;
+		for (int i = 0; i < levels; ++i) value = Json::object({ { "a", value } });
+		return value;
+	};
+	ChainTree tree = started();
+	const auto a = add(tree, "1", spec("a", "", true));
+	CHECK_EQ(tree.set_result(a, nested(13)), ChainChange::too_large);
+	CHECK_EQ(tree.set_result(a, nested(12)), ChainChange::ok);
+	Json::Array many(20000, Json(1));
+	CHECK_EQ(tree.set_data(Json::object({ { "n", Json(std::move(many)) } }), 1), ChainChange::too_large);
+	UnitSpec bad = call_spec("call", 2);
+	bad.req->operation = "";
+	CHECK_EQ(tree.add("1", bad, 1).change, ChainChange::invalid);
+	bad = call_spec("call", 2);
+	bad.req->input = Json(1);
+	CHECK_EQ(tree.add("1", bad, 1).change, ChainChange::invalid);
+	CHECK_EQ(tree.fail(a, ChainProblem{ "broken", true, 0 }, UnitEffect::none, 1), ChainChange::invalid);
+}
+
+TEST(chain_tree_give_up_call, "chain_tree: 呼ぶ側が待つのをやめても、相手の行を動いたまま残さない") {
+	for (const int way : { 0, 1, 2 }) {
+		ChainTree tree = started();
+		const auto call = add(tree, "1", call_spec("start", 4));
+		CHECK_EQ(tree.start(call, 1), ChainChange::ok);
+		ChainTree remote("c-81", call, "start-service", options(4));
+		CHECK_EQ(remote.start(call, 1), ChainChange::ok);
+		(void)add(remote, call, spec("launch", "", true));
+		CHECK_EQ(tree.observe(call, remote.envelope(), nullptr, 1), ChainChange::ok);
+		CHECK_EQ(tree.finish("1", 1), ChainChange::ok);
+		if (way == 0) CHECK_EQ(tree.fail(call, ChainProblem{ "unreachable", true, {} }, UnitEffect::unknown, 2), ChainChange::ok);
+		if (way == 1) CHECK_EQ(tree.refuse(call, 0x0407, false, 2), ChainChange::ok);
+		if (way == 2) CHECK_EQ(tree.confirm_cancelled(call, UnitEffect::unknown, 2), ChainChange::ok);
+		CHECK(tree.finished());
+		CHECK_EQ(status(tree, call + ".1"), UnitStatus::failed);
+		check_envelope(tree);
+	}
+}
+
+TEST(chain_tree_remote_result_is_fixed, "chain_tree: 相手が後から大きくした result を写さない") {
+	ChainTree tree = started();
+	const auto call = add(tree, "1", call_spec("start", 4));
+	CHECK_EQ(tree.start(call, 1), ChainChange::ok);
+	portus::ChainUnit row{ call + ".1", "r", "", "", UnitStatus::running, 1, {}, {}, {}, Json::object({ { "x", 1 } }), {}, {}, {} };
+	CHECK_EQ(tree.observe(call, ChainEnvelope{ "c-81", call, 1, ChainState::pending, {}, { row } }, nullptr, 1), ChainChange::ok);
+	const auto bytes = tree.value_bytes();
+	row.seq = 2;
+	row.result = Json::object({ { "x", std::string(1000, 'x') } });
+	CHECK_EQ(tree.observe(call, ChainEnvelope{ "c-81", call, 2, ChainState::pending, {}, { row } }, nullptr, 1), ChainChange::ok);
+	CHECK_EQ(tree.find(call + ".1")->result->dump(), R"({"x":1})");
+	CHECK_EQ(tree.value_bytes(), bytes);
+}
+
+TEST(chain_tree_late_children, "chain_tree: 止まったと確かめた単位には足せず、待つ相手がもう失敗していれば skipped になる") {
+	ChainTree tree = started();
+	const auto group = add(tree, "1", spec("group", "", true));
+	(void)add(tree, group, spec("busy", "", true));
+	CHECK_EQ(tree.confirm_cancelled(group, UnitEffect::none, 1), ChainChange::ok);
+	CHECK_EQ(tree.add(group, spec("late"), 1).change, ChainChange::wrong_state);
+
+	ChainTree other = started();
+	const auto parent = add(other, "1", spec("parent"));	//まだ始めていない親
+	const auto a = add(other, parent, spec("a"));
+	CHECK_EQ(other.fail(a, ChainProblem{ "broken", false, {} }, UnitEffect::none, 1), ChainChange::ok);
+	const auto b = add(other, parent, spec("b", a));
+	CHECK_EQ(status(other, b), UnitStatus::skipped);
+}
+
+TEST(chain_tree_cancel_then_fail, "chain_tree: 取消で止めた単位があれば、止めた後の失敗でも根は cancelled") {
+	ChainTree tree = started();
+	const auto work = add(tree, "1", spec("work", "", true));
+	(void)add(tree, "1", spec("next", work));
+	tree.cancel(1);
+	CHECK_EQ(tree.fail(work, ChainProblem{ "broken", false, {} }, UnitEffect::none, 2), ChainChange::ok);
+	CHECK_EQ(tree.fail("1", ChainProblem{ "stopped", false, {} }, UnitEffect::none, 2), ChainChange::ok);
+	CHECK_EQ(status(tree, work), UnitStatus::failed);
+	CHECK_EQ(tree.state(), ChainState::cancelled);
+	check_envelope(tree);
+}

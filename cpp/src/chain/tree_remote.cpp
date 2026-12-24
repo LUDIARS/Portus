@@ -19,14 +19,18 @@ bool ChainTree::accepts_rows(const Node& call, const ChainEnvelope& envelope) co
 	return call.foreign_rows + added <= call.granted - 1;
 }
 
-//新しく付いた result と req を数える。入らないものは落とす
-bool ChainTree::charge_new_values(ChainUnit& row, const ChainUnit* known) {
+//result と req は一度入ったら変わらない。前からあればそれを使い、新しければ数える。入らないものは落とす
+bool ChainTree::keep_or_charge_values(ChainUnit& row, const ChainUnit* known) {
 	bool fits = true;
-	if (row.result && !(known && known->result) && !charge(*row.result)) {
+	if (known && known->result) {
+		row.result = known->result;
+	} else if (row.result && !charge(*row.result)) {
 		row.result.reset();
 		fits = false;
 	}
-	if (row.req && !(known && known->req) && !charge(row.req->input)) {
+	if (known && known->req) {
+		row.req = known->req;
+	} else if (row.req && !charge(row.req->input)) {
 		row.req.reset();
 		fits = false;
 	}
@@ -40,7 +44,7 @@ ChainChange ChainTree::copy_row(std::size_t call, ChainUnit row, const RowFilter
 	if (known && (nodes_[*known].remote_seq >= remote_seq || is_terminal(nodes_[*known].row.status))) return ChainChange::ok;
 	if (filter) filter(row);
 	const bool had_result = known && nodes_[*known].row.result;
-	const bool fits = charge_new_values(row, known ? &nodes_[*known].row : nullptr);
+	const bool fits = keep_or_charge_values(row, known ? &nodes_[*known].row : nullptr);
 	const ChainChange change = fits ? ChainChange::ok : ChainChange::too_large;
 	std::size_t index = 0;
 	if (known) {
@@ -63,16 +67,16 @@ ChainChange ChainTree::copy_row(std::size_t call, ChainUnit row, const RowFilter
 	return change;
 }
 
-//相手が根の行だけで終わりを知らせたとき、残った行は確かめられないまま閉じる
-void ChainTree::close_foreign_rows(std::size_t call, const ChainUnit& remote_root, std::int64_t now_ms) {
-	const ChainProblem problem = remote_root.error.value_or(ChainProblem{ "interrupted", false, std::nullopt });
+//呼び出しの単位を終えるとき、相手の残りの行は、終わりを確かめられないまま閉じる
+//  相手が根の行だけで知らせたとき、呼ぶ側が待つのをやめたとき
+void ChainTree::close_foreign_rows(std::size_t call, const std::string& kind, std::int64_t now_ms) {
 	for (std::size_t index = nodes_.size(); index-- > 0;) {
 		Node& node = nodes_[index];
 		if (!node.foreign || node.parent != call || is_terminal(node.row.status)) continue;
 		const bool started = node.row.status == UnitStatus::running;
 		node.row.status = started ? UnitStatus::failed : UnitStatus::skipped;
 		if (started) {
-			node.row.error = ChainProblem{ problem.kind, false, std::nullopt };
+			node.row.error = ChainProblem{ kind, false, std::nullopt };
 			node.row.effect = UnitEffect::unknown;
 		}
 		node.row.finished_at_ms = now_ms;
@@ -104,7 +108,6 @@ ChainChange ChainTree::observe(std::string_view unit, const ChainEnvelope& envel
 		if (first) touch(nodes_[*index], false);
 		return change;
 	}
-	close_foreign_rows(*index, *remote_root, now_ms);
 	ChainUnit shown = nodes_[*index].row;
 	shown.status = remote_root->status;
 	shown.error = remote_root->error;

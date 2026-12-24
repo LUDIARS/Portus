@@ -2,6 +2,7 @@
 //同じ要求の識別と、durable なチェーンの保存と復元
 #include <algorithm>
 
+#include "host_checks.hpp"
 #include "message_fields.hpp"
 #include "portus/cbor.hpp"
 #include "portus/chain_host.hpp"
@@ -13,17 +14,7 @@ using namespace chain_detail;
 
 namespace {
 
-constexpr std::size_t kDigestBytes = 64;
-constexpr std::size_t kMaxSubjectBytes = 256;
 constexpr std::string_view kContextKey = "ctx";
-
-bool is_digest(std::string_view text) {
-	return text.size() == kDigestBytes && std::all_of(text.begin(), text.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
-}
-
-bool is_subject(std::string_view text) {
-	return !text.empty() && text.size() <= kMaxSubjectBytes;
-}
 
 ChainRecord read_record(const Json& json, Problem& problem) {
 	Fields fields(json, "$",
@@ -56,7 +47,12 @@ std::string chain_request_digest(std::uint16_t operation, std::uint16_t contract
 		const bool skipped = member.first == kContextKey || std::find(excluded.begin(), excluded.end(), member.first) != excluded.end();
 		if (!skipped) compared.push_back(member);
 	}
-	const auto bytes = cbor_encode(Json::array({ operation, contract_version, Json::from_members(std::move(compared)) })).bytes;
+	//受け取れた params なら、包んだ分だけ大きくなっても必ず書ける
+	CborLimits limits;
+	limits.max_bytes += 16;
+	limits.max_items += 8;
+	limits.max_depth += 1;
+	const auto bytes = cbor_encode(Json::array({ operation, contract_version, Json::from_members(std::move(compared)) }), limits).bytes;
 	return bytes ? hex(sha256(*bytes)) : std::string();
 }
 
@@ -80,23 +76,29 @@ ChainParsed<ChainRecord> parse_chain_record(const Json& json) noexcept {
 	return { std::move(record), {} };
 }
 
-std::optional<ChainRecord> ChainHost::record(const ChainKey& key) const {
+std::optional<ChainRecord> ChainHost::record(const ChainKey& key) {
 	const auto found = entries_.find(key);
 	if (found == entries_.end()) return std::nullopt;
-	const Entry& entry = found->second;
+	Entry& entry = found->second;
+	entry.saving = Shown{ entry.tree.envelope(), entry.tree.urgent_seq() };
 	return ChainRecord{ key, entry.subject, entry.digest, entry.deadline_ms, entry.finished_at_ms, entry.cancel_id,
-		entry.operation.operation, entry.operation.contract_version, entry.tree.envelope() };
+		entry.operation.operation, entry.operation.contract_version, entry.saving->envelope };
 }
 
 void ChainHost::saved(const ChainKey& key, std::uint64_t seq, std::int64_t now_ms, ChainHostOutput& out) {
 	const auto found = entries_.find(key);
 	if (found == entries_.end()) return;
-	found->second.saved_seq = (std::max)(found->second.saved_seq, seq);
+	Entry& entry = found->second;
+	if (!entry.saving || entry.saving->envelope.seq != seq) return;
+	entry.saved = std::move(entry.saving);
+	entry.saving.reset();
+	entry.saved_seq = seq;
 	advance(found, now_ms, out);
 }
 
 bool ChainHost::restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out) {
 	if (record.operation != operation.operation || record.contract_version != operation.contract_version) return false;
+	if (!is_declared(operation)) return false;
 	if (entries_.contains(record.key) || gone_.contains(record.key)) return false;
 	auto tree = ChainTree::restore(record.envelope, tree_options(operation, kChainMaxUnits), now_ms);
 	if (!tree) return false;
@@ -105,9 +107,10 @@ bool ChainHost::restore(const ChainRecord& record, const ChainOperation& operati
 	entry.finished_at_ms = record.finished_at_ms.value_or(now_ms);
 	entry.cancel_id = record.cancel_id;
 	entry.saved_seq = record.envelope.seq;
-	entry.counted_bytes = entry.tree.value_bytes();
-	total_bytes_ += entry.counted_bytes;
+	entry.saved = Shown{ record.envelope, record.envelope.seq };
 	const auto at = entries_.emplace(record.key, std::move(entry)).first;
+	++usage_[record.key.service].records;
+	count_bytes(at);
 	if (*at->second.finished_at_ms + operation.retain_ms <= now_ms) retire(at, now_ms, out);
 	else advance(at, now_ms, out);
 	return true;

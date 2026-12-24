@@ -18,6 +18,7 @@ struct ChainCallTiming {
 	std::int64_t wait_ms = 1000;
 	std::int64_t timeout_ms = 0;
 	std::int64_t margin_ms = 2000;	//通信の分。答えも終端も、これだけ余分に待ってから確かめる
+	std::size_t max_bytes = 8 * 1024 * 1024;	//受け取って持つ result・data・req の合計。超えたら相手の誤りとして扱う
 };
 
 //受け取った封筒を重ねて、今の姿を持つ
@@ -29,7 +30,7 @@ public:
 		advanced,	//新しい行が入ったか、終わった
 		nothing_new,
 		other_chain,	//chain か call が違う
-		broken,		//確定した行が書き換わっている、終わった後に戻っている。相手の誤り
+		broken,		//相手の誤り (確定した行の書き換え、終わった後の別の終わり方、渡した unitLimit や大きさの超過)
 	};
 	Applied apply(const ChainEnvelope& envelope, std::int64_t now_ms);
 
@@ -50,7 +51,11 @@ public:
 private:
 	ChainContext context_;
 	ChainCallTiming timing_;
+	bool charge(const std::string& slot, std::size_t bytes);
+
 	std::map<std::string, ChainUnit> units_;
+	std::map<std::string, std::size_t> sizes_;	//単位ごとの値の大きさ。data は空文字列のキー
+	std::size_t total_bytes_ = 0;
 	std::optional<Json> data_;
 	ChainState state_ = ChainState::pending;
 	std::uint64_t read_seq_ = 0;
@@ -61,8 +66,10 @@ private:
 //接続 1 本の requestId と、待っているチェーンの対応
 class ChainInbox {
 public:
-	//要求 (チェーンの操作か ReadChain) に使う番号を取る。待っている番号とは重ならない
-	std::uint32_t open(const std::shared_ptr<ChainCall>& call);
+	//チェーンの操作に使う番号を取る。待っている番号とは重ならない
+	std::uint32_t open(const std::shared_ptr<ChainCall>& call) { return open_slot(call, false); }
+	//ReadChain に使う番号を取る。答えを受け取ると、push の届け先もこの番号へ移る
+	std::uint32_t open_read(const std::shared_ptr<ChainCall>& call) { return open_slot(call, true); }
 	//チェーンでない要求の番号も、同じ接続では重ならないようにここから取る。答えを受け取ったら close する
 	std::uint32_t open_plain();
 	void close_plain(std::uint32_t request_id);
@@ -75,6 +82,7 @@ public:
 	struct Received {
 		Verdict verdict = Verdict::ignored;
 		std::shared_ptr<ChainCall> call;	//番号に対応するもの。無ければ空
+		bool read = false;	//ReadChain への答えだった。error でも、元の要求が断られたとは限らない (結果は不明のまま)
 	};
 	Received on_response(std::uint32_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms);
 	Received on_push(std::uint32_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms);
@@ -88,10 +96,12 @@ public:
 private:
 	struct Slot {
 		std::shared_ptr<ChainCall> call;	//チェーンでない要求では空
+		bool read = false;
 		bool answered = false;
 		std::uint64_t order = 0;
 		bool moved = false;	//届け先が、後の要求へ移った
 	};
+	std::uint32_t open_slot(const std::shared_ptr<ChainCall>& call, bool read);
 	std::uint32_t take_id();
 	void release_older(const std::shared_ptr<ChainCall>& call, std::uint64_t order);
 

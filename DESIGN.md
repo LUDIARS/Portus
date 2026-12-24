@@ -130,8 +130,11 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | サービス間通信のフレーム (`length`) | 1MiB (`ServiceFrameReader` の引数) | body を待たずに失敗 (接続を切る) |
 | CBOR の長さ / 値とキーの数 / 入れ子 | 1MiB / 65536 / 16 (`CborLimits`) | 解析失敗 |
 | チェーンの封筒の単位の数 / 深さ | 256 / 8 | 解析失敗 |
-| 呼ばれた側の同時に進めるチェーン (全体 / 呼び出し元ごと) / 識別の記録 | 1024 / 256 / 65536 (`ChainHostOptions`) | `CHAIN_BUSY` で断る |
-| チェーンが持つ result と data (値 1 つ / 1 チェーン / 全体) | body の上限の 1/4 / 4MiB / 256MiB (`ChainHostOptions`) | 値を入れない / 値を入れない / 新しい受付を `CHAIN_BUSY` で断る |
+| 呼ばれた側の同時に進めるチェーン / 識別の記録 (全体 / 呼び出し元ごと) | 1024 / 256、65536 / 16384 (`ChainHostOptions`) | `CHAIN_BUSY` で断る |
+| 1 つのチェーンの、まだ答えていない要求 | 4 | `CHAIN_BUSY` で断る |
+| チェーンが持つ値 (1 つ / 1 チェーン) | body の上限の 1/4・入れ子 12 / 4MiB (`ChainHostOptions`) | 値を入れない (`too_large`) |
+| 保持しているチェーンの大きさ (全体 / 呼び出し元ごと) | 256MiB / 64MiB (`ChainHostOptions`。値と、単位ごとに 768 バイト) | 新しい受付を `CHAIN_BUSY` で断る |
+| 呼ぶ側が持つ 1 チェーンの単位 / 値 | 渡した `unitLimit` / 8MiB (`ChainCallTiming::max_bytes`) | 相手の誤りとして接続を切る |
 
 ログのメモリは待ち行列の**件数** (8192 件) でだけ抑えている。1 件の `msg` と `fields` の大きさには上限が無く、`Logger::log` は `msg` をそのまま写して積む (呼び出し側は外部入力をそのまま `msg` に入れない)。
 Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出す 1 行の `msg` の上限で、メモリの上限ではない ([仕様](spec/feature/vestigium-augur.md) §1.3)。
