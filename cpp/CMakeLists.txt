@@ -180,6 +180,27 @@ else()
 	target_compile_options(portus PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+# サービス間の接続 (AIFormat protocol/service-transport.md)。使わないサービスは portus だけをリンクする。
+add_library(portus_service STATIC
+	src/service/link.cpp
+	src/service/acceptor.cpp
+	src/service/server.cpp
+	src/service/server_request.cpp
+	src/service/dialer.cpp
+	src/service/client.cpp
+	src/service/client_plain.cpp
+)
+add_library(portus::service ALIAS portus_service)
+target_compile_features(portus_service PRIVATE cxx_std_23)
+target_link_libraries(portus_service PUBLIC portus)
+lorica_harden_target(portus_service)
+portus_windows_defines(portus_service)
+if(MSVC)
+	target_compile_options(portus_service PRIVATE /W4)
+else()
+	target_compile_options(portus_service PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion)
+endif()
+
 # Optional PostgreSQL connection layer. The core library never requires libpq.
 set(portus_build_postgres FALSE)
 if(PORTUS_WITH_POSTGRES STREQUAL "AUTO")
@@ -282,6 +303,18 @@ if(PORTUS_BUILD_TESTS)
 	lorica_harden_target(portus_tests)
 	portus_windows_defines(portus_tests)
 	add_test(NAME portus_tests COMMAND portus_tests)
+
+	# 時間と切断を扱うテストが多いので、実行ファイルを分ける
+	add_executable(portus_service_tests
+		tests/main.cpp
+		tests/tls_certificate.cpp
+		tests/service_fixture.cpp
+		tests/service_connection_test.cpp
+	)
+	target_link_libraries(portus_service_tests PRIVATE portus_service)
+	lorica_harden_target(portus_service_tests)
+	portus_windows_defines(portus_service_tests)
+	add_test(NAME portus_service_tests COMMAND portus_service_tests)
 
 	if(TARGET portus_postgres)
 		# A separate runner keeps portus_tests free of libpq. Both share the minimal test frame.
