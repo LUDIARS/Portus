@@ -1,0 +1,20 @@
+{
+  "name": "service-chain",
+  "description": "サービス間通信のフレームと CBOR、ステートフルプロセスチェーン (作業の単位の木、pending と push) の核。入出力を持たない。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)cpp/src/chain/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/include/portus/(?:cbor|service_frame|chain_[a-z_]+)\\.hpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/(?:cbor|service_frame|chain_[a-z_]+)_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/fuzz/(?:.*/)?[^/]+$"
+    }
+  ]
+}

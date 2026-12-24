@@ -30,6 +30,7 @@
 
     { "glob": "cpp/src/http/**", "layer": "domain-logic" },
     { "glob": "cpp/src/ws/**", "layer": "domain-logic" },
+    { "glob": "cpp/src/chain/**", "layer": "domain-logic" },
     { "glob": "cpp/src/paging/**", "layer": "domain-logic" },
     { "glob": "cpp/src/paseto/**", "layer": "domain-logic" },
     { "glob": "cpp/include/portus/http.hpp", "layer": "domain-logic" },
@@ -39,6 +40,9 @@
     { "glob": "cpp/include/portus/http_static.hpp", "layer": "domain-logic" },
     { "glob": "cpp/include/portus/http_websocket.hpp", "layer": "domain-logic" },
     { "glob": "cpp/include/portus/ws.hpp", "layer": "domain-logic" },
+    { "glob": "cpp/include/portus/cbor.hpp", "layer": "domain-logic" },
+    { "glob": "cpp/include/portus/chain_*.hpp", "layer": "domain-logic" },
+    { "glob": "cpp/include/portus/service_frame.hpp", "layer": "domain-logic" },
     { "glob": "cpp/include/portus/db.hpp", "layer": "domain-logic" },
     { "glob": "cpp/include/portus/keyset.hpp", "layer": "domain-logic" },
     { "glob": "cpp/include/portus/paseto.hpp", "layer": "domain-logic" },
@@ -72,7 +76,8 @@
     { "glob": "cpp/examples/**", "layer": "presentation" },
 
     { "glob": "test/**", "layer": "shared" },
-    { "glob": "cpp/tests/**", "layer": "shared" }
+    { "glob": "cpp/tests/**", "layer": "shared" },
+    { "glob": "cpp/fuzz/**", "layer": "shared" }
   ],
   "mergeCouplingThreshold": 1,
 
