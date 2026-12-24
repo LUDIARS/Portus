@@ -130,6 +130,8 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | サービス間通信のフレーム (`length`) | 1MiB (`ServiceFrameReader` の引数) | body を待たずに失敗 (接続を切る) |
 | CBOR の長さ / 値とキーの数 / 入れ子 | 1MiB / 65536 / 16 (`CborLimits`) | 解析失敗 |
 | チェーンの封筒の単位の数 / 深さ | 256 / 8 | 解析失敗 |
+| 呼ばれた側の同時に進めるチェーン (全体 / 呼び出し元ごと) / 識別の記録 | 1024 / 256 / 65536 (`ChainHostOptions`) | `CHAIN_BUSY` で断る |
+| チェーンが持つ result と data (値 1 つ / 1 チェーン / 全体) | body の上限の 1/4 / 4MiB / 256MiB (`ChainHostOptions`) | 値を入れない / 値を入れない / 新しい受付を `CHAIN_BUSY` で断る |
 
 ログのメモリは待ち行列の**件数** (8192 件) でだけ抑えている。1 件の `msg` と `fields` の大きさには上限が無く、`Logger::log` は `msg` をそのまま写して積む (呼び出し側は外部入力をそのまま `msg` に入れない)。
 Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出す 1 行の `msg` の上限で、メモリの上限ではない ([仕様](spec/feature/vestigium-augur.md) §1.3)。
@@ -153,7 +155,8 @@ cpp/
   プロトコルと契約 (domain-logic)
   src/http/         message.cpp (ヘッダ解析) / router.cpp / query.cpp / body.cpp / body_limit.cpp / cors.cpp / reply.cpp / fixed_reply.cpp / server.cpp / websocket_upgrade.cpp / cookie_parse.cpp / cookie_serialize.cpp / http_date.cpp / multipart*.cpp / static_files.cpp / static_file_access.cpp (static_file_os_win.cpp / static_file_os_posix.cpp) / static_path.cpp / static_range.cpp / static_mime.cpp (静的配信)
   src/ws/           frame.cpp / handshake.cpp / socket.cpp / server.cpp / client_handshake.cpp / client.cpp
-  src/chain/        cbor_decode.cpp / cbor_encode.cpp / cbor_failure.cpp / service_frame.cpp / service_body.cpp (サービス間のフレーム) / unit_id.cpp / message_names.cpp / message_fields.cpp / message_read.cpp / message_write.cpp (ステートフルプロセスチェーン)
+  src/chain/        cbor_decode.cpp / cbor_encode.cpp / cbor_failure.cpp / service_frame.cpp / service_body.cpp (サービス間のフレーム) / unit_id.cpp / message_names.cpp / message_fields.cpp / message_read.cpp / message_write.cpp (ステートフルプロセスチェーンのメッセージ)
+                    tree.cpp / tree_settle.cpp / tree_stop.cpp / tree_remote.cpp (作業の木) / host.cpp / host_send.cpp / host_record.cpp / envelope_split.cpp (受付と push) / call.cpp (呼ぶ側)
   src/paging/       DB の契約 (db.cpp / db_columns.cpp / db_rejected.cpp) / キーセットのページ読み (keyset.cpp)
   src/paseto/       token.cpp (分解と PAE) / claims.cpp / verify.cpp / key_set.cpp / key_ring.cpp / key_refresher.cpp (定期取得)
 

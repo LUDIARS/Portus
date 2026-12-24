@@ -12,6 +12,10 @@
 | `portus/service_frame.hpp` | フレームの分割と組み立て、`request` と `error` の body の配置 |
 | `portus/chain_unit_id.hpp` | 単位の識別・名前の形 |
 | `portus/chain_message.hpp` | 封筒、単位、`ctx`、`ReadChain`、`CancelChain` の型と、`Json` との変換 |
+| `portus/chain_tree.hpp` | 呼ばれた側が持つ木 1 つ。単位の追加と開始、終わり方の伝わり、取消・期限・失効、相手の行の写し |
+| `portus/chain_host.hpp` | 呼ばれた側の受付台帳。同じ要求の識別、規定時間での応答、push、`ReadChain`、`CancelChain`、保持、`durable` の記録 |
+| `portus/chain_envelope_split.hpp` | 封筒を、フレームに収まる大きさに分ける |
+| `portus/chain_call.hpp` | 呼ぶ側。封筒の重ね合わせ、確かめる時刻、`requestId` をいつ使い終わるか |
 
 画面との間は、同じ型を JSON の文字列にして運ぶ (`to_json(...).dump()` と `Json::parse`)。
 
@@ -25,6 +29,36 @@
 - 封筒の読み取りは、`trace` の並び、`call` の外の単位、`status` と `error` / `effect` の組、根の行と `chainState` の一致まで確かめる。
 - 読めない理由の文字列には、相手が送った値もキー名も入れない (ログに出してよい)。
 
+## 使い方
+
+どの部品も時刻を引数で受け、排他を持たない。イベントループか strand 1 つから使う。
+
+呼ばれた側は、フレーム・版・資格情報・CBOR・`ctx`・権限の順に確かめてから `ChainHost::accept` を呼ぶ。
+
+1. `started` なら `tree(key)` で木を受け取り、根を `start` し、単位を `add` する。`existing` と `refused` では実行しない。
+2. `take_ready` が返した単位を、サービスが決めた並列の数まで `start` して動かす。終わったら `set_result`、`finish`、`fail` を呼ぶ。後ろの単位の開始や親の終端は木が決める。
+3. 木を進めるたびに `flush` を、`next_due` の時刻に `poll` を呼ぶ。`ChainHostOutput` の `frames` を順に送り、`check` にあるチェーンの `take_stops` を見て作業を止める。
+4. 接続の送信待ちが溜まったら `set_writable(接続, false)`、切れたら `drop_connection` を呼ぶ。
+
+根の結果は `set_data` で入れる。根は、`finish` と `set_data` の両方が済み、子がすべて終わると終端になる。
+
+ほかのサービスを呼ぶ単位は、`req` と `call_unit_limit` を付けて足し、`child_context` の `ctx` で呼ぶ。相手の封筒は `observe` に渡す。相手の行のうち何を見せるかは `filter` で必ず選ぶ (状態だけなら `keep_chain_outline`)。
+
+呼ぶ側は、チェーンごとに `ChainCall`、接続ごとに `ChainInbox` を持つ。`ChainInbox::on_disconnect` が返したチェーンと、`check_due` を過ぎたチェーンに `ReadChain` を送る。
+
+画面からの要求では、HTTPS の応答を送ったらその届け先を `drop_connection` で外し、続きは WebSocket で送られた `ReadChain` を届け先にする。
+
+## 木と台帳の、仕様が任せている点
+
+- 失敗した親の `effect` は、子と自分の `effect` をまとめる。同じなら同じ値、`unknown` があれば `unknown`、混ざれば `partial`。`effect` を書かずに成功した単位は、`read_only` の操作なら `none`、そうでなければ `unknown` と数える。
+- 自分の分が失敗した親は、まだ始めていない子を `skipped` にする。動いている子は待つ。
+- 値 1 つの大きさを body の上限の 1/4 までにし、行 1 つと `data` が必ず 1 つのフレームに収まるようにする。画面へ送る JSON では、エスケープで長くなった行が 1 つだけで上限を超えることがある。
+- 開始や追加だけの変化は 200ms まとめて送る。
+- 保持している結果の合計が上限を超えたら、`retainMs` を守るために古いものを捨てず、新しい受付を `CHAIN_BUSY` で断る。
+- 失効の前に終わっていて、まだ答えていなかった要求には、`CHAIN_UNAUTHENTICATED` を返す。
+- 相手が根の行だけで終わりを知らせたとき、相手の残りの行は、同じ `kind` の `failed` (`effect` は `unknown`) か `skipped` にする。
+- `durable` なチェーンは、`save` に出たチェーンの `record` を保存して `saved` を呼ぶまで、応答も push も送らない。再起動の後は `restore` で戻し、途中だったものは `interrupted` で終える。続きから再開する仕組みは持たない。
+
 `service_auth` と `subject_auth` は借りたバイト列として渡すだけで、写しもログ出力もしない。検証と、検証が済むまで `params` を解釈しないことは呼び出し側が守る。
 
 ## 受け入れ条件
@@ -33,5 +67,7 @@
 - C-2 使わない型・不定長・最短でない形・重複したキー・余りのバイトを拒否する
 - C-3 フレームの切れ目がどこにあっても、同じフレームを取り出す
 - C-4 仕様の例の封筒を読み、書き直すと同じ値になる
+- C-5 仕様の「受け入れケース」のうち、入出力と認証によらないものを満たす (`chain_tree_test`、`chain_host_test`、`chain_call_test`)
+- C-6 無作為な進行・切断・送信待ち・分割・取消・期限の後、呼ぶ側と呼ばれた側の木が一致する (`chain_random_test`)
 
 復号の入口ごとに fuzz のハーネス (`cpp/fuzz/chain/`) を置く。コーパスは CTest の `fuzz_corpus_*` が全件流す。libFuzzer で回すときは clang で `-DPORTUS_BUILD_FUZZERS=ON -DCMAKE_CXX_FLAGS="-fsanitize=fuzzer-no-link,address,undefined"` を付け、`fuzz_cbor` などを実行する。
