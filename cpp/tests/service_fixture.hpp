@@ -44,13 +44,15 @@ portus::ServiceClientOptions client_options(const ServiceKeys& keys, int port);
 //Thread-safety: thread-compatible
 class RawPeer {
 public:
-	RawPeer(const ServiceKeys& keys, int port);
+	//receive_buffer が 0 でなければ、OS の受信バッファをその大きさに固定する
+	RawPeer(const ServiceKeys& keys, int port, int receive_buffer = 0);
 	~RawPeer();
 
 	void send(const std::string& bytes);
 	void request(std::uint32_t id, const portus::ServiceRequestView& request);
 	//届いたフレームを、決めた数だけ待つ。ping は数えない
 	std::vector<portus::ServiceFrame> wait_frames(std::size_t count, int timeout_ms = 3000);
+	portus::ServiceFrame wait_for(std::uint32_t request_id, int timeout_ms = 3000);	//その番号のものだけを待つ。先に届いたほかの番号は捨てる
 	bool wait_closed(int timeout_ms = 3000);
 	void pause_read(bool paused);
 	void stop_answering_ping() { answer_ping_ = false; }	//つなぐ前か、フレームが届く前に呼ぶ

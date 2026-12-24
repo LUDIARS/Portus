@@ -1,6 +1,7 @@
 // Domain: service-connection
 #include "service_fixture.hpp"
 
+#include <chrono>
 #include <stdexcept>
 #include <utility>
 
@@ -66,8 +67,10 @@ ServiceClientOptions client_options(const ServiceKeys& keys, int port) {
 	return options;
 }
 
-RawPeer::RawPeer(const ServiceKeys& keys, int port) {
-	const socket_t fd = connect_tcp("127.0.0.1", port, 5000);
+RawPeer::RawPeer(const ServiceKeys& keys, int port, int receive_buffer) {
+	int granted = 0;
+	const socket_t fd = receive_buffer > 0 ? connect_with_receive_buffer(port, receive_buffer, &granted) : connect_tcp("127.0.0.1", port, 5000);
+	set_nonblocking(fd);
 	const auto context = keys.client_tls();
 	lt_.loop().dispatch_sync([&] {
 		conn_ = std::make_shared<TcpConn>(lt_.loop(), fd, 64 * 1024 * 1024);
@@ -122,6 +125,17 @@ std::vector<ServiceFrame> RawPeer::wait_frames(std::size_t count, int timeout_ms
 	}, timeout_ms);
 	std::lock_guard<std::mutex> lock(mu_);
 	return std::exchange(frames_, {});
+}
+
+ServiceFrame RawPeer::wait_for(std::uint32_t request_id, int timeout_ms) {
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+	while (std::chrono::steady_clock::now() < deadline) {
+		for (ServiceFrame& frame : wait_frames(1, 50)) {
+			if (frame.request_id == request_id) return std::move(frame);
+		}
+	}
+	report_failure(__FILE__, __LINE__, "no frame for the request id");
+	return {};
 }
 
 bool RawPeer::wait_closed(int timeout_ms) {

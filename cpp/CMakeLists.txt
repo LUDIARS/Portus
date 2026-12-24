@@ -189,6 +189,9 @@ add_library(portus_service STATIC
 	src/service/dialer.cpp
 	src/service/client.cpp
 	src/service/client_plain.cpp
+	src/service/chain_service.cpp
+	src/service/chain_output.cpp
+	src/service/chain_store.cpp
 )
 add_library(portus::service ALIAS portus_service)
 target_compile_features(portus_service PRIVATE cxx_std_23)
@@ -310,6 +313,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/tls_certificate.cpp
 		tests/service_fixture.cpp
 		tests/service_connection_test.cpp
+		tests/chain_service_test.cpp
 	)
 	target_link_libraries(portus_service_tests PRIVATE portus_service)
 	lorica_harden_target(portus_service_tests)
