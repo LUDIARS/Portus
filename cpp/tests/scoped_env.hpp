@@ -1,3 +1,4 @@
+// Domain: observability
 #pragma once
 //テストの間だけ環境変数を差し替え、抜けるときに元へ戻す。値は UTF-8 (Windows ではワイド文字で設定する)。
 //  本体は scoped_env.cpp に置く (C++17 と C++23 の両方のテスト TU から読むので、inline の本体を標準の版で変えない)

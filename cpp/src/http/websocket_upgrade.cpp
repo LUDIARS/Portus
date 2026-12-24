@@ -1,3 +1,4 @@
+// Domain: http-server
 #include "websocket_upgrade.hpp"
 
 #include <algorithm>

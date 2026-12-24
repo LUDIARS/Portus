@@ -1,3 +1,4 @@
+// Domain: postgres-client
 #pragma once
 // PostgreSQL implementation of the portus/db.hpp contract (target portus::postgres, built only with libpq).
 // The header stays free of libpq so consumers do not need its include path.

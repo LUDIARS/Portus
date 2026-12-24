@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //multipart/form-data の Content-Type から boundary を取り出す (src 内部専用)
 #include <string>

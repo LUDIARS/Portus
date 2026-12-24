@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //JSON.stringify が使うオブジェクトのキーの順 (ECMA-262 OrdinaryOwnPropertyKeys)
 //  配列添字の形のキーを数値の昇順に先に、残りを書いた順に並べる

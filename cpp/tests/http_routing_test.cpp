@@ -1,3 +1,4 @@
+// Domain: http-server
 //ルータの照合 (strict・HEAD・末尾ワイルドカード)、クエリの先勝ち取得、同名ヘッダの連結
 #include "portus/http.hpp"
 #include "test.hpp"

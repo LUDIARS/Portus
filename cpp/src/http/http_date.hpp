@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //HTTP の日時表記 (src 内部専用)。Cookie の Expires と静的配信の Last-Modified が使う
 #include <cstdint>

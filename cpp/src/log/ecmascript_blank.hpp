@@ -1,3 +1,4 @@
+// Domain: observability
 #pragma once
 //JavaScript の text.trim().length === 0 と同じ「空白だけか」の判定 (Vestigium の resolveLogsDir を再現するのに使う)。
 //  段階 0 の P1 (ECMAScript の空白 trim) が入ったら、そちらへ置き換える

@@ -1,3 +1,4 @@
+// Domain: http-server
 #include "cors.hpp"
 
 #include <stdexcept>

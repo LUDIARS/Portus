@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //先発グレゴリオ暦の日付と、1970-01-01 からの日数の相互変換 (H. Hinnant の days_from_civil / civil_from_days)
 //  ECMAScript の時刻と同じく閏秒を持たない。日時の解析 (text/iso8601) と整形 (iso_time) が共有する

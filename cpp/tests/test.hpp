@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //依存を増やさないための最小のテスト枠
 #include <atomic>

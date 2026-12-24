@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //TLS の待ち受け (サーバ側)。HttpServerOptions::tls に渡すと、受けた接続を TLS で包む
 //  証明書と秘密鍵は PEM の文字列で受け取る (ファイルに置かず、環境変数などから注入する運用のため)

@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //HTML を HTML の形で書き、値を入る場所に合わせてエスケープする (spec/feature/html-markup.md)
 //

@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //CORS の見出しの組み立て (src 内部専用)。応答への付与と preflight の 204 だけを持ち、いつ使うかはサーバーが決める
 #include "portus/http.hpp"

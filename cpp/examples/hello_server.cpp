@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 //最小のサーバ例: HTTP と WebSocket (/ws) を 8080 で受ける
 //  cmake -S . -B build && cmake --build build && ./build/portus_hello
 #include <csignal>

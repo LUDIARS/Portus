@@ -1,3 +1,4 @@
+// Domain: realtime-socket
 //WebSocket クライアントの設定 (サブプロトコル・追加ヘッダ・接続の期限・受信の上限)
 //  Aedilis の Cernere project WS (`Sec-WebSocket-Protocol: bearer, <project JWT>`) を、手で 101 を返すサーバで再現する
 #include <functional>

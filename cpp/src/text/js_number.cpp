@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #include "portus/text.hpp"
 
 #include <bit>

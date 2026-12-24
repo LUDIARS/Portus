@@ -1,3 +1,4 @@
+// Domain: http-server
 //HttpServer::drain (正常停止): 待ち受けをやめ、処理中の応答を送り切ってから閉じる。期限を過ぎたら残りを閉じる
 #include "portus/http.hpp"
 #include "portus/http_websocket.hpp"

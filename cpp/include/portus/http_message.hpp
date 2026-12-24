@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //HTTP/1.1 のヘッダ部の解析 (サーバの要求行・クライアントの状態行)。上限と文字種を厳しく見る
 #include <cstddef>

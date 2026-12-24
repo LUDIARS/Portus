@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //JSON 値。出力は JavaScript の JSON.stringify と同じ形にし、解析は深さ・大きさ・値の数に上限を持てる
 //オブジェクトは書いた順を保つ (出力だけは JS と同じく配列添字の形のキーを先に並べる)

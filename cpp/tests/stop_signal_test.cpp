@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 //StopSignal: 停止の合図を 1 回だけイベントループへ渡す
 #include <csignal>
 #include <string>

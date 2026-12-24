@@ -1,3 +1,4 @@
+// Domain: postgres-client
 #pragma once
 // Transaction helpers over one DbConnection lease, using PostgreSQL's SAVEPOINT and pg_advisory_xact_lock.
 // Part of portus::postgres. The SQL goes through DbConnection only, so fakes can stand in for libpq in tests.

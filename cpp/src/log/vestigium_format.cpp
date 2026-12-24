@@ -1,3 +1,4 @@
+// Domain: observability
 //Vestigium の 1 行 (DESIGN.md §2.2) の組み立て
 #include "portus/vestigium.hpp"
 

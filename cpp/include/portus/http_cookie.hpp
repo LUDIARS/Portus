@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //Cookie ヘッダの解析と Set-Cookie の組み立て。hono/cookie 4.13 (getCookie / setCookie / deleteCookie) と同じ規則
 #include <cstdint>

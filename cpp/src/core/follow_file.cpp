@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #include "follow_file.hpp"
 
 #include <algorithm>

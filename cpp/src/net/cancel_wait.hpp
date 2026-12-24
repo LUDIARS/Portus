@@ -1,3 +1,4 @@
+// Domain: external-clients
 #pragma once
 //外向き通信の待ちを、全体の期限と取り消しの印の両方で打ち切る (src 内部専用)
 //  Channel (fetch の接続) が使う。待ちを kFetchCancelCheckMs に区切って印を見るので、別スレッドから立てた印に気付ける

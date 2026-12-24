@@ -1,3 +1,4 @@
+// Domain: realtime-socket
 #pragma once
 //WebSocket (RFC 6455) のサーバ / クライアント。拡張 (permessage-deflate など) は持たない
 #include <cstddef>

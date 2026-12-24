@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //PASETO の公開鍵の定期取得。取得関数をワーカーで呼び、読めた鍵を PasetoKeyRing へ足す
 //  取得先 (Cernere の経路名・URL)、周期の値、ログの文言は呼び出し側が決めて渡す。Portus は取得の繰り返しと失敗時の扱いだけを持つ

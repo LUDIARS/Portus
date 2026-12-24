@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //Json::parse の上限 (JsonParseLimits) を解析 1 回の間だけ数える
 #include <cstddef>

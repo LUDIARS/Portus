@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //静的配信のファイルを確かめて読む (src 内部専用)。起動時と要求ごとに同じ検査を通す
 #include <cstddef>

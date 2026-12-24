@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //JSON の数値の表記と double の変換。書き出しは JSON.stringify と同じ (ECMA-262 の Number::toString)、読み取りは JSON.parse と同じ
 #include <optional>

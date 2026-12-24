@@ -1,3 +1,4 @@
+// Domain: http-server
 //HttpServerOptions の選択式の動作: strict・HEAD・生のターゲット・ルートごとの本文上限・受付判定・応答の差し替え・CORS・切断の印・待ち受けアドレス
 #include "portus/http.hpp"
 #include "portus/net.hpp"

@@ -1,3 +1,4 @@
+// Domain: http-server
 //静的配信のハンドラとルートを作る。起動時に検査して返す集合を固定し、要求ごとには同じ検査をしてから上限付きで読む
 #include "portus/http_static.hpp"
 

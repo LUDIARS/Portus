@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>

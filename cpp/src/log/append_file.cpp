@@ -1,3 +1,4 @@
+// Domain: observability
 #include "append_file.hpp"
 
 #include <lorica/checked_size.hpp>

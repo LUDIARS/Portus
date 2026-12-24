@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //JSON の文字列の符号位置と UTF-8 の変換。JS の文字列は UTF-16 なので、対にならないサロゲートを
 //WTF-8 (サロゲートも普通の 3 バイトの形で書く UTF-8 の一般化) で持ち、出力で JSON.stringify と同じ形に戻す

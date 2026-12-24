@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #include "portus/stop_signal.hpp"
 
 #include <atomic>

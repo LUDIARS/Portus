@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //multipart/form-data の本文を解析する。部分の数・ヘッダ部・値の長さに上限を置き、ファイルは本文の中の範囲で返す (写さない)
 #include <cstddef>

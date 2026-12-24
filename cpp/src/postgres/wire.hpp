@@ -1,3 +1,4 @@
+// Domain: postgres-client
 #pragma once
 #include <memory>
 #include <libpq-fe.h>

@@ -1,3 +1,4 @@
+// Domain: external-clients
 #pragma once
 //各 AI / Notion API の薄いクライアント。使っているエンドポイントだけ。呼び出しは完了まで戻らない
 #include <string>

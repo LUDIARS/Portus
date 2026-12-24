@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //Node (JavaScript) と同じ結果を出す文字列の部品。Node から移すサービスが応答・署名対象の値を揃えるために使う
 //  バイト列は std::string / std::string_view (UTF-8) で持つ

@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //TLS のクライアント側の設定 (src 内部専用)。fetch の Channel と WebSocket の TcpConn が同じものを使う
 #include <memory>

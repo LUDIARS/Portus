@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //停止の合図 (POSIX の SIGINT / SIGTERM、Windows のコンソール制御) をイベントループへ渡す
 #include <functional>

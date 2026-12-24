@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //静的配信の Range ヘッダの解釈 (src 内部専用)。@hono/node-server 2.1 の serveStatic と同じ規則
 #include <cstddef>

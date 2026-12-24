@@ -1,3 +1,4 @@
+// Domain: realtime-socket
 #pragma once
 //WebSocket クライアントのハンドシェイク: 設定の検証と要求の組み立て、101 応答の検証 (src 内部専用)
 #include <optional>

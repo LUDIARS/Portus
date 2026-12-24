@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //本文上限の決め方と設定の検査 (src 内部専用)。上限を書いていない経路の既定と、経路に書ける最大値を分けて持つ
 #include <cstddef>

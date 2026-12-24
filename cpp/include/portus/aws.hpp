@@ -1,3 +1,4 @@
+// Domain: external-clients
 #pragma once
 //AWS Signature Version 4 (ヘッダ署名)、認証情報の解決、S3 PutObject
 #include <cstdint>
