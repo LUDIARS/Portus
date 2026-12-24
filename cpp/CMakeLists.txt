@@ -47,6 +47,8 @@ add_library(portus STATIC
 	src/core/tcp_conn.cpp
 	src/core/tls.cpp
 	src/core/tls_client.cpp
+	src/core/tls_identity.cpp
+	src/core/tls_mutual.cpp
 	src/core/util.cpp
 	src/core/url.cpp
 	src/core/json.cpp
@@ -225,6 +227,8 @@ if(PORTUS_BUILD_TESTS)
 		tests/http_static_test.cpp
 		tests/server_test.cpp
 		tests/tls_test.cpp
+		tests/tls_certificate.cpp
+		tests/tls_mutual_test.cpp
 		tests/http_routing_test.cpp
 		tests/server_options_test.cpp
 		tests/server_drain_test.cpp
