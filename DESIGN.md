@@ -134,6 +134,7 @@ Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出�
 ### 4.5 構成
 
 ドメインの正本は `spec/domains/*.domain.json`、層の宣言は `.anatomia/layers.json` (下から土台 → プロトコルと契約 → 外部サービスのクライアント → 入口と例)。下の層は上の層を include しない。
+OS で中身が変わる部品は `<name>_win.cpp` / `<name>_posix.cpp` に分け、CMake が選ぶ。
 
 ```
 cpp/
@@ -141,13 +142,13 @@ cpp/
   include/augur/    Augur 契約の C++ 実行時 (生成物。spec/feature/vestigium-augur.md)
 
   土台 (infrastructure)
-  src/core/         platform.hpp / socket.cpp (OS 差の吸収) / event_loop.cpp / thread_pool.cpp / stop_signal.cpp / tcp_conn.cpp / tls.cpp / tls_client.cpp / crypto.cpp / encoding.cpp / url.cpp / env.cpp / id.cpp / util.cpp / file_follow.cpp / follow_file.cpp / civil_date.hpp
+  src/core/         platform.hpp / socket.cpp (socket_win.cpp / socket_posix.cpp) / event_loop.cpp / thread_pool.cpp / stop_signal.cpp (stop_signal_win.cpp / stop_signal_posix.cpp) / tcp_conn.cpp / tls.cpp / tls_client.cpp / crypto.cpp / encoding.cpp / url.cpp / env.cpp / id.cpp / util.cpp / file_follow.cpp / follow_file.cpp (follow_file_win.cpp / follow_file_posix.cpp) / civil_date.hpp
                     json.cpp / json_parse.cpp / json_parse_meter.cpp / json_number_read.cpp / json_object_builder.cpp / json_write.cpp / json_number.cpp / json_key_order.cpp / json_wtf8.cpp
   src/text/         iso8601.cpp / js_number.cpp / utf8_decode.cpp / ecma_space.cpp (JS と同じ値になる文字列処理) / markup.cpp (HTML の組み立て)
-  src/log/          record.cpp (マスク) / format.cpp / sink.cpp / async_sink.cpp / logger.cpp / vestigium_*.cpp (Vestigium 形式) / append_file.cpp / append_handle.cpp (追記専用ハンドル) / ecmascript_blank.cpp
+  src/log/          record.cpp (マスク) / format.cpp / sink.cpp / async_sink.cpp / logger.cpp / vestigium_sink.cpp / vestigium_format.cpp / vestigium_text.cpp / vestigium_day.cpp / vestigium_paths.cpp / vestigium_sweep.cpp / vestigium_os_win.cpp / vestigium_os_posix.cpp (Vestigium 形式) / append_file.cpp / append_handle.cpp (追記専用ハンドル) / ecmascript_blank.cpp
 
   プロトコルと契約 (domain-logic)
-  src/http/         message.cpp (ヘッダ解析) / router.cpp / query.cpp / body.cpp / body_limit.cpp / cors.cpp / reply.cpp / fixed_reply.cpp / server.cpp / websocket_upgrade.cpp / cookie_parse.cpp / cookie_serialize.cpp / http_date.cpp / multipart*.cpp / static_files.cpp / static_file_access.cpp / static_path.cpp / static_range.cpp / static_mime.cpp (静的配信)
+  src/http/         message.cpp (ヘッダ解析) / router.cpp / query.cpp / body.cpp / body_limit.cpp / cors.cpp / reply.cpp / fixed_reply.cpp / server.cpp / websocket_upgrade.cpp / cookie_parse.cpp / cookie_serialize.cpp / http_date.cpp / multipart*.cpp / static_files.cpp / static_file_access.cpp (static_file_os_win.cpp / static_file_os_posix.cpp) / static_path.cpp / static_range.cpp / static_mime.cpp (静的配信)
   src/ws/           frame.cpp / handshake.cpp / socket.cpp / server.cpp / client_handshake.cpp / client.cpp
   src/paging/       DB の契約 (db.cpp / db_columns.cpp / db_rejected.cpp) / キーセットのページ読み (keyset.cpp)
   src/paseto/       token.cpp (分解と PAE) / claims.cpp / verify.cpp / key_set.cpp / key_ring.cpp / key_refresher.cpp (定期取得)
@@ -159,7 +160,7 @@ cpp/
   src/push/         vapid.cpp / encrypt.cpp (aes128gcm) / endpoint.cpp (送信先の許可判定) / send.cpp
   src/aws/          sigv4.cpp / credentials.cpp / s3.cpp
   src/ai/           openai.cpp / anthropic.cpp / gemini.cpp / notion.cpp
-  src/postgres/     任意ターゲット portus::postgres (libpq): policy.cpp / wire.cpp / connect.cpp / result_copy.cpp / command_outcome.cpp / connection.cpp / pool_state.cpp / connector_threads.cpp / pool.cpp / transaction.cpp
+  src/postgres/     任意ターゲット portus::postgres (libpq): policy.cpp / wire.cpp / connect.cpp / result_copy.cpp / command_outcome.cpp / command_outcome.hpp / connection.cpp / pool_state.cpp / connector_threads.cpp / pool.cpp / transaction.cpp
 
   tests/            自前の最小テスト枠 + モジュールごとのテスト
   examples/         最小のサーバ例
