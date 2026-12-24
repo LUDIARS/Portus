@@ -111,7 +111,7 @@ portus::Logger log("", portus::LogLevel::Info, { std::make_shared<portus::AsyncS
 - `cpp/src/paging/augur/contract_runtime.hpp` (版 2、非公開) を消し、`cpp/include/augur/contract_runtime.hpp` (版 3) を公開した。中身は Actio の `cpp/include/augur/contract_runtime.hpp` とバイト単位で同じで、Augur のテンプレート (`CONTRACT_RUNTIME_TEMPLATE_VERSION = 3`) から生成したもの。手で直さず、Augur のテンプレートを直して `augur contracts runtime sync` で作り直す (`augur.contracts.json#runtimeFile` を新しい場所に変えた)。
 - `portus::portus` の公開インクルードディレクトリ (`cpp/include`) にあるので、利用側も Portus 内部も同じ `#include "augur/contract_runtime.hpp"` で読む。`target_include_directories` の `PRIVATE src/paging` は不要になったので外した。
 - 版 3 は版 2 に、`ContractSpec::sample` (既定 1.0) による成功の観測の標本抽出と、テスト用の `augur::testing::random_override()` を足したもの。Portus 内部の契約 (C-1〜C-7) は `sample` を指定しないので、観測の動作は変わらない。
-- ODR: 版 2 の Portus と版 3 の Actio を同じ実行ファイルにリンクすると `augur::ContractSpec` などの定義が食い違っていた。両方が版 3 の同じ内容になったので、Actio が自前の写しを持ったままでも食い違わない。Actio は後の PR で写しを消し、Portus の公開ヘッダを読む。別の版の写しを持つ利用者は、`augur contracts runtime sync` で同じ版にそろえる。
+- ODR: 版 2 の Portus と版 3 の Actio を同じ実行ファイルにリンクすると `augur::ContractSpec` などの定義が食い違っていた。両方が版 3 の同じ内容になったので、Actio が自前の写しを持ったままでも食い違わない。Actio は後の PR で写しを消し、Portus の公開ヘッダを読む。別の版の写しを持つ利用者は、`augur contracts runtime sync` で同じ版にそろえる。版の番号が同じ 3 でも本体が違うことがあるので (2026-12-25 に環境変数と日付の読み方などが変わった)、先頭行の `sha256` で見比べる。
 
 ### 2.2 `contracts.jsonl` の置き場所と日次の退避
 
