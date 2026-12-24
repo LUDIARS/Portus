@@ -57,11 +57,15 @@ void ServiceClient::Core::on_opened() {
 	std::vector<std::uint64_t> waiting;
 	for (const auto& [ticket, plain] : calls) waiting.push_back(ticket);
 	for (const std::uint64_t ticket : waiting) send_call(ticket);
+	std::vector<ChainId> chained;
+	for (const auto& [id, chain] : chains) chained.push_back(id);
+	for (const ChainId& id : chained) resume_chain(id);
 }
 
 void ServiceClient::Core::on_closed(bool was_open, const std::string& reason) {
 	link.reset();
 	on_plain_disconnected();
+	(void)inbox.on_disconnect();	//待っているチェーンは chains が持つ
 	if (was_open && on_state) on_state(false, reason);
 	retry_later(reason);
 }
@@ -88,14 +92,19 @@ void ServiceClient::Core::shutdown() {
 	std::vector<std::uint64_t> waiting;
 	for (const auto& [ticket, plain] : calls) waiting.push_back(ticket);
 	for (const std::uint64_t ticket : waiting) give_up(ticket, "client closed");
+	while (!chains.empty()) {
+		const auto& [id, chain] = *chains.begin();
+		end_chain(ChainId(id), { chain.sent ? ServiceChainEnd::Kind::unknown : ServiceChainEnd::Kind::unsent, {}, "client closed" });
+	}
 }
 
 void ServiceClient::Core::on_frame(ServiceFrame frame) {
 	retry_ms = options.reconnect_min_ms;	//相手がこちらを受け入れた。ハンドシェイクが終わっただけでは分からない
 	const auto current = link;
 	if (frame.kind == ServiceFrameKind::request) return current->close("unexpected request from a server");
-	if (frame.kind == ServiceFrameKind::push) return;	//待っていない番号の push は捨てる
-	if (!on_plain_answer(frame)) current->close("answer to an unknown request");
+	if (on_plain_answer(frame)) return;
+	if (frame.kind == ServiceFrameKind::error) return on_chain_error(frame);
+	on_envelope(frame);
 }
 
 //資格を用意してから送る。用意している間に接続が切れたら送らない
@@ -147,6 +156,7 @@ ServiceClient::Created ServiceClient::create(EventLoop& loop, ServiceClientOptio
 	if (!options.credentials) return { nullptr, "credentials is required" };
 	if (options.credential_threads == 0) return { nullptr, "credential_threads must be positive" };
 	if ((std::min)({ options.connect_timeout_ms, options.reconnect_min_ms, link.handshake_timeout_ms, link.ping_interval_ms, link.pong_timeout_ms }) <= 0) return { nullptr, "timeouts must be positive" };
+	if (options.chain_give_up_ms < 0) return { nullptr, "chain_give_up_ms must not be negative" };
 	if (options.reconnect_max_ms < options.reconnect_min_ms) return { nullptr, "reconnect_max_ms is smaller than reconnect_min_ms" };
 	if (link.max_frame_length < kServiceFrameMinLength) return { nullptr, "max_frame_length is too small" };
 	return { std::unique_ptr<ServiceClient>(new ServiceClient(std::make_shared<Core>(loop, std::move(options)))), {} };
@@ -178,6 +188,17 @@ ServiceOutcome ServiceClient::call_and_wait(ServiceCall call) {
 	auto done = answer->get_future();
 	this->call(std::move(call), [answer](ServiceOutcome outcome) { answer->set_value(std::move(outcome)); });
 	return done.get();
+}
+
+void ServiceClient::call_chain(ServiceChainCall call, ServiceChainEvents events) {
+	//積んだ後に client が無くなっても、ended は必ず呼ぶ
+	core_->loop.dispatch([core = core_, call = std::move(call), events = std::move(events)] { core->start_chain(call, events); });
+}
+
+void ServiceClient::cancel_chain(const std::string& chain, const std::string& call, const std::string& cancel_id, const std::string& reason) {
+	core_->loop.dispatch([weak = std::weak_ptr<Core>(core_), id = Core::ChainId(chain, call), cancel_id, reason] {
+		if (const auto core = weak.lock()) core->cancel_chain(id, cancel_id, reason);
+	});
 }
 
 }

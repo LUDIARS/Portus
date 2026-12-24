@@ -189,6 +189,8 @@ add_library(portus_service STATIC
 	src/service/dialer.cpp
 	src/service/client.cpp
 	src/service/client_plain.cpp
+	src/service/client_chain.cpp
+	src/service/chain_relay.cpp
 	src/service/chain_service.cpp
 	src/service/chain_output.cpp
 	src/service/chain_store.cpp
@@ -314,6 +316,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/service_fixture.cpp
 		tests/service_connection_test.cpp
 		tests/chain_service_test.cpp
+		tests/service_chain_client_test.cpp
 	)
 	target_link_libraries(portus_service_tests PRIVATE portus_service)
 	lorica_harden_target(portus_service_tests)

@@ -70,6 +70,7 @@ void ServiceClient::Core::give_up(std::uint64_t ticket, const std::string& reaso
 }
 
 bool ServiceClient::Core::on_plain_answer(const ServiceFrame& frame) {
+	if (frame.kind == ServiceFrameKind::push) return false;
 	const auto found = plain_ids.find(frame.request_id);
 	if (found == plain_ids.end()) return false;
 	const std::uint64_t ticket = found->second;

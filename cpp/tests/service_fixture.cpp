@@ -35,8 +35,8 @@ std::string after(std::string_view text, std::string_view prefix) {
 
 }
 
-std::shared_ptr<const TlsMutualContext> ServiceKeys::server_tls() const { return tls(TlsRole::server, server, client, kClientName); }
-std::shared_ptr<const TlsMutualContext> ServiceKeys::client_tls() const { return tls(TlsRole::client, client, server, kServerName); }
+std::shared_ptr<const TlsMutualContext> ServiceKeys::server_tls() const { return tls(TlsRole::server, server, client, client_name); }
+std::shared_ptr<const TlsMutualContext> ServiceKeys::client_tls() const { return tls(TlsRole::client, client, server, server_name); }
 
 ServiceAuthResult check_test_credentials(const ServiceCredentialsView& credentials) {
 	if (credentials.service_auth.find("throw") != std::string_view::npos) throw std::runtime_error("verifier failed");
@@ -46,8 +46,10 @@ ServiceAuthResult check_test_credentials(const ServiceCredentialsView& credentia
 	return caller;
 }
 
-std::optional<ServiceCredentials> make_test_credentials(const ServiceCredentialRequest& request) {
-	return ServiceCredentials{ std::string("service:") + kClientName, request.subject.empty() ? std::string() : "user:" + request.subject };
+ServiceCredentialSource test_credentials(std::string name) {
+	return [name = std::move(name)](const ServiceCredentialRequest& request) -> std::optional<ServiceCredentials> {
+		return ServiceCredentials{ "service:" + name, request.subject.empty() ? std::string() : "user:" + request.subject };
+	};
 }
 
 ServiceServerOptions server_options(const ServiceKeys& keys) {
@@ -61,8 +63,8 @@ ServiceClientOptions client_options(const ServiceKeys& keys, int port) {
 	options.host = "127.0.0.1";
 	options.port = port;
 	options.tls = keys.client_tls();
-	options.peer = kServerName;
-	options.credentials = make_test_credentials;
+	options.peer = keys.server_name;
+	options.credentials = test_credentials(keys.client_name);
 	options.reconnect_min_ms = 20;
 	return options;
 }

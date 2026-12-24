@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "dialer.hpp"
 #include "link.hpp"
@@ -34,6 +35,21 @@ struct ServiceClient::Core : std::enable_shared_from_this<ServiceClient::Core> {
 		bool sent = false;
 	};
 
+	using ChainId = std::pair<std::string, std::string>;	//chain と call
+	struct Chain {
+		ServiceChainCall request;
+		std::string params;	//ctx を入れた CBOR
+		ServiceChainEvents events;
+		std::shared_ptr<ChainCall> call;
+		std::int64_t give_up_ms = 0;	//ここまで待って分からなければ終える
+		std::int64_t sent_ms = 0;
+		std::uint64_t timer = 0;
+		bool sent = false;		//元の要求を一度は送った
+		bool preparing = false;	//要求か ReadChain の資格を用意している
+		std::string cancel_id;	//取消を頼まれた。相手に届いたら空に戻す
+		std::string cancel_reason;
+	};
+
 	EventLoop& loop;
 	ServiceClientOptions options;
 	std::function<void(bool, const std::string&)> on_state;
@@ -42,6 +58,7 @@ struct ServiceClient::Core : std::enable_shared_from_this<ServiceClient::Core> {
 	ChainInbox inbox;	//番号の割り当て
 	std::map<std::uint64_t, Plain> calls;
 	std::map<std::uint32_t, std::uint64_t> plain_ids;	//番号 → calls。待つのをやめた要求の番号も、答えが来るまで残す
+	std::map<ChainId, Chain> chains;
 	std::uint64_t next_call = 1;
 	std::uint64_t retry_timer = 0;
 	int retry_ms = 0;
@@ -71,6 +88,20 @@ struct ServiceClient::Core : std::enable_shared_from_this<ServiceClient::Core> {
 	void give_up(std::uint64_t ticket, const std::string& reason);
 	bool on_plain_answer(const ServiceFrame& frame);	//単発の要求の番号でなければ偽
 	void on_plain_disconnected();
+
+	//client_chain.cpp
+	void start_chain(ServiceChainCall request, ServiceChainEvents events);
+	void resume_chain(const ChainId& id);	//つながっている。まだなら要求を、送ってあれば ReadChain を送る
+	void send_chain(const ChainId& id, bool read);
+	void end_chain(const ChainId& id, const ServiceChainEnd& end);
+	void watch_chain(const ChainId& id);
+	void check_chain(const ChainId& id);
+	void on_envelope(const ServiceFrame& frame);
+	void on_chain_error(const ServiceFrame& frame);
+	void on_read_refused(const ChainId& id, const ServiceFailure& failure);
+	void cancel_chain(const ChainId& id, const std::string& cancel_id, const std::string& reason);
+	void send_cancel(const ChainId& id);
+	void retry_cancel(const ChainId& id);
 };
 
 }

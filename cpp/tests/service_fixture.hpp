@@ -30,12 +30,14 @@ struct ServiceKeys {
 
 	std::shared_ptr<const portus::TlsMutualContext> server_tls() const;
 	std::shared_ptr<const portus::TlsMutualContext> client_tls() const;
+	const char* server_name = kServerName;
+	const char* client_name = kClientName;
 };
 
 //"service:<名前>" と "user:<名前>" だけを通す検証。"down" を含む資格は unavailable、"throw" は例外
 portus::ServiceAuthResult check_test_credentials(const portus::ServiceCredentialsView& credentials);
-//subject が空でなければ user:<subject> を付ける
-std::optional<portus::ServiceCredentials> make_test_credentials(const portus::ServiceCredentialRequest& request);
+//service:<name> と、subject が空でなければ user:<subject> を付ける
+portus::ServiceCredentialSource test_credentials(std::string name);
 
 portus::ServiceServerOptions server_options(const ServiceKeys& keys);
 portus::ServiceClientOptions client_options(const ServiceKeys& keys, int port);
