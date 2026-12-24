@@ -32,7 +32,7 @@ struct ThreadPool::Impl {
 	}
 };
 
-ThreadPool::ThreadPool(std::size_t threads, std::size_t max_queue) : impl_(new Impl()) {
+ThreadPool::ThreadPool(std::size_t threads, std::size_t max_queue) : impl_(std::make_shared<Impl>()) {
 	impl_->max_queue = max_queue;
 	if (threads == 0) threads = 1;
 	//ワーカーは Impl を共有で持つ。自分のワーカーの中で破棄されても、そのワーカーは仕事を終えるまで Impl を使える

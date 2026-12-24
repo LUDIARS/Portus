@@ -70,7 +70,7 @@ struct AsyncSink::Impl {
 	}
 };
 
-AsyncSink::AsyncSink(SinkList sinks, std::size_t max_queue) : impl_(new Impl()) {
+AsyncSink::AsyncSink(SinkList sinks, std::size_t max_queue) : impl_(std::make_unique<Impl>()) {
 	impl_->sinks = std::move(sinks);
 	impl_->max_queue = max_queue;
 	impl_->thread = std::thread([this] { impl_->work(); });

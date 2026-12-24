@@ -17,6 +17,7 @@ bool still_open(PGconn& connection) noexcept;
 
 // Slot accounting and idle sessions shared by the pool, its leases and its connection attempts.
 // Leases and attempts hold it by shared_ptr, so it outlives the PostgresPool object if they do.
+// Thread-safety: thread-safe — mutex_ guards the slots and the idle list.
 class PoolState {
 public:
     PoolState(std::string database_url, PostgresPolicy pool_policy);

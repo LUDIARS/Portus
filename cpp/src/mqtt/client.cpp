@@ -394,7 +394,7 @@ std::string validate(const MqttOptions& options, Url& url) {
 MqttClient::MqttClient(EventLoop& loop, MqttOptions options) {
 	Url url;
 	std::string connect_packet = validate(options, url);
-	impl_.reset(new Impl(*this, loop, std::move(options), std::move(url), std::move(connect_packet)));
+	impl_ = std::make_unique<Impl>(*this, loop, std::move(options), std::move(url), std::move(connect_packet));
 }
 
 MqttClient::~MqttClient() = default;

@@ -107,6 +107,7 @@ struct PasetoMergeResult {
 };
 
 //検証に使う公開鍵の集合。どのスレッドから呼んでもよい (ワーカーが verify_any し、背景仕事が merge する)
+//Thread-safety: thread-safe
 //  鍵は消さない (配布元から消えた kid も残す。Node 版 Aedilis と同じ)。kid の数は max_keys まで
 class PasetoKeyRing {
 public:

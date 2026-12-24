@@ -62,7 +62,7 @@ struct RedisClient::Impl {
 	}
 };
 
-RedisClient::RedisClient(std::string host, int port, int timeout_ms) : impl_(new Impl()) {
+RedisClient::RedisClient(std::string host, int port, int timeout_ms) : impl_(std::make_unique<Impl>()) {
 	impl_->host = std::move(host);
 	impl_->port = port;
 	impl_->timeout_ms = timeout_ms;

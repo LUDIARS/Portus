@@ -90,6 +90,7 @@ struct RouteDef {
 std::optional<std::string> first_query_value(std::string_view target, std::string_view key);
 
 //1 リクエストの文脈。ハンドラは既定ではワーカースレッドで呼ばれる (ブロックしてよい)
+//Thread-safety: thread-compatible (disconnected だけは、イベントループのスレッドが書くのを、いつでも読んでよい)
 struct RequestContext {
 	std::string req_id;
 	std::string method;

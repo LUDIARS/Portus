@@ -11,7 +11,8 @@ namespace portus {
 
 //単一スレッドのイベントループ (poll)。ソケットの事象・タイマー・他スレッドからの依頼を 1 本の流れで処理する
 //  add / set_interest / remove / set_timer / cancel_timer はループスレッド (または run 開始前) から呼ぶ
-//  post / stop はどのスレッドからでも呼べる
+//  post / dispatch / dispatch_sync / stop / in_loop_thread はどのスレッドからでも呼べる
+//Thread-safety: loop-thread-only (上の 5 つを除く)
 class EventLoop {
 public:
 	using IoHandler = std::function<void(unsigned events)>;
@@ -43,6 +44,7 @@ private:
 };
 
 //ループを専用スレッドで回す。生成時に起動を待ち、破棄時に止めて合流する
+//Thread-safety: thread-compatible
 class LoopThread {
 public:
 	LoopThread();

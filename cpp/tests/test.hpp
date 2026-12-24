@@ -72,6 +72,7 @@ double cpu_seconds_during(int ms);
 #endif
 
 //記録をメモリに溜める出力先
+//Thread-safety: thread-safe
 class MemorySink : public portus::LogSink {
 public:
 	void write(const portus::LogRecord& rec) override {
