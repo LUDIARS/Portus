@@ -1,3 +1,4 @@
+// Domain: observability
 //追記専用ハンドル。OS ごとの実装を 1 つの #if で分ける (Windows: CreateFileW + FILE_APPEND_DATA、POSIX: open + O_APPEND)
 #include "append_handle.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: observability
 #include "vestigium_paths.hpp"
 
 #include <cstdlib>

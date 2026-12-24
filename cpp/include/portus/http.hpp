@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //HTTP サーバの契約 (ルート定義・要求の文脈・応答) と表駆動ルータ
 #include <atomic>

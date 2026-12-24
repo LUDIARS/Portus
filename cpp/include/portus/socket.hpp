@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //OS のソケット API の薄い包み (POSIX / Winsock)。ここより上の層は OS のヘッダを見ない
 #include <cstddef>

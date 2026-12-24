@@ -96,6 +96,15 @@
     },
     {
       "pathPattern": "(^|/)spec/feature/crypto-paseto\\.md$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/(?:include/portus/tls\\.hpp|tests/tls_test\\.cpp)$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/(?:include/portus/markup\\.hpp|tests/markup_test\\.cpp)$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/html-markup\\.md$"
     }
   ]
 }

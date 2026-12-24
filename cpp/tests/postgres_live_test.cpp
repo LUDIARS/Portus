@@ -1,3 +1,4 @@
+// Domain: postgres-client
 // Tests against a real PostgreSQL server. CTest registers them only with -DPORTUS_POSTGRES_LIVE_TESTS=ON,
 // and they fail (never skip) when PORTUS_POSTGRES_TEST_URL is not set. They use temporary tables only.
 #include "test.hpp"

@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //PASETO v4.public の検証 (署名層と claim 層) と、検証に使う公開鍵の集合
 //  鍵配布 JSON の読み取りと鍵の保持はここ。定期取得 (取得関数と周期を受ける) は portus/paseto_refresh.hpp の PasetoKeyRefresher

@@ -1,3 +1,4 @@
+// Domain: postgres-client
 // Slot accounting and idle reuse of the pool without a server. Sessions are libpq handles that never
 // connected, so the tests decide what the lease would keep instead of reading a live session state.
 #include "test.hpp"

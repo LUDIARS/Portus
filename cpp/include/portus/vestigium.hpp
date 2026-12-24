@@ -1,3 +1,4 @@
+// Domain: observability
 #pragma once
 //Vestigium 形式の日別ログ (<logs_dir>/<service_code>/YYYY-MM-DD.jsonl)。
 //  1 行の形と置き場所の正本は Vestigium の DESIGN.md §2 (Concordia と Excubitor がこの形で読む)。仕様は spec/feature/vestigium-augur.md

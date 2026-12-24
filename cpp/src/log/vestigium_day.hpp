@@ -1,3 +1,4 @@
+// Domain: observability
 #pragma once
 //Vestigium のファイル名に使う UTC の暦日 (1970-01-01 からの日数) の計算
 #include <cstdint>

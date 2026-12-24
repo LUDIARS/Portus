@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //文字列まわりの小さな共通処理
 #include <cstdint>

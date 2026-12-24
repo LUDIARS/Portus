@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #include "json_number.hpp"
 
 #include <charconv>

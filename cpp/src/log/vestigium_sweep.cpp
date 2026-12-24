@@ -1,3 +1,4 @@
+// Domain: observability
 //Vestigium の保持期間の掃除 (rotator.ts の sweep を 1 サービスのディレクトリに限ったもの)
 #include "portus/vestigium.hpp"
 

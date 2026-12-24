@@ -1,3 +1,4 @@
+// Domain: external-clients
 #pragma once
 //Redis クライアント (RESP2)。ハンドラ (ワーカースレッド) から同期的に呼ぶ
 #include <cstddef>

@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //v4.public の内部部品。トークンの分解と署名の照合を 1 回の分解で複数の鍵に使えるよう分けておく
 #include "portus/paseto.hpp"

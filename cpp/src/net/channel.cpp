@@ -1,3 +1,4 @@
+// Domain: external-clients
 #include "channel.hpp"
 
 #include <openssl/err.h>

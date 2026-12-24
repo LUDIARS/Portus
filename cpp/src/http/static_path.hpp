@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //静的配信で返すファイルの相対パスの規則 (src 内部専用)
 #include <optional>

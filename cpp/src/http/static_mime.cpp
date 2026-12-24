@@ -1,3 +1,4 @@
+// Domain: http-server
 //静的配信の Content-Type。hono/utils/mime の表 (hono 4.13) から Aedilis が配る拡張子だけを写す
 #include "portus/http_static.hpp"
 

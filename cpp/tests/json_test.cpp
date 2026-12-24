@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 //JSON の出力を JSON.stringify にそろえた点と、解析の上限 (spec/feature/json-stringify.md)
 #include <lorica/input_budget.hpp>
 

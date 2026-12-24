@@ -1,3 +1,4 @@
+// Domain: observability
 #pragma once
 //構造化ロガー (レベル / JSON Lines / 日別ファイル / 秘匿キーのマスク)。どのスレッドからでも書ける
 #include <cstddef>

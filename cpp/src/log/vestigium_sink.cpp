@@ -1,3 +1,4 @@
+// Domain: observability
 //Vestigium 形式の出力先: 日付ごとのファイルの切り替え、失敗の通知、保持期間の掃除の起動
 #include "portus/vestigium.hpp"
 

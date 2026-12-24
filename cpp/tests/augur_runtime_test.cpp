@@ -1,3 +1,4 @@
+// Domain: observability
 //Portus が公開する Augur の C++ 実行時 (augur/contract_runtime.hpp、Actio と同じ版 3) の確認。
 //  この TU は libportus と同じ C++23 で読む (CMakeLists の portus_tests_cxx23)。ヘッダの inline 関数は標準の版で本体が変わるので、
 //  同じ実行ファイルの中で版を混ぜると定義が 2 つになる。C++17 で読めることは augur_cxx17_check.cpp (リンクしない) で確かめる

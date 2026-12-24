@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //multipart/form-data の 1 部分のヘッダ部を読む (src 内部専用)
 #include <string>

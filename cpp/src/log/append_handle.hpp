@@ -1,3 +1,4 @@
+// Domain: observability
 #pragma once
 //OS の追記専用ハンドル。append_handle.cpp が Windows (CreateFileW + FILE_APPEND_DATA) と POSIX (open + O_APPEND) で実装する
 #include <cstdint>

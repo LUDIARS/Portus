@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #include "portus/tls.hpp"
 
 #include <stdexcept>

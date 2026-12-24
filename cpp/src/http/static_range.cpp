@@ -1,3 +1,4 @@
+// Domain: http-server
 #include "static_range.hpp"
 
 #include <algorithm>

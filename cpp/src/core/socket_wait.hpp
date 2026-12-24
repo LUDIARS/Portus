@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //1 本のソケットを待ち、poll の失敗を期限切れと分けて返す (src 内部専用)
 //  公開の wait_socket は両方を 0 で返す。待ちを区切って繰り返す呼び出し側 (取り消しの印付きの fetch) は、

@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 #include <string>
 

@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //OS ごとのソケットヘッダと poll の差を吸収する (src 内部専用)
 #ifdef _WIN32

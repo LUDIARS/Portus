@@ -1,3 +1,4 @@
+// Domain: external-clients
 #include "cancel_wait.hpp"
 
 #include <algorithm>

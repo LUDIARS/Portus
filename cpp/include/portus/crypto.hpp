@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #pragma once
 //暗号まわりの入口。プリミティブは OpenSSL (libcrypto) を呼ぶだけで、自作しない
 //バイト列は std::string で持つ

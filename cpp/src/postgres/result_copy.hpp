@@ -1,3 +1,4 @@
+// Domain: postgres-client
 #pragma once
 #include <cstdint>
 #include <libpq-fe.h>

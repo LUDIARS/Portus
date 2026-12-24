@@ -1,3 +1,4 @@
+// Domain: http-server
 //Set-Cookie の値を組み立てる (hono/cookie 4.13 の serialize と同じ属性順と検査)
 #include "portus/http_cookie.hpp"
 

@@ -1,3 +1,4 @@
+// Domain: observability
 //Vestigium の msg の整形: UTF-8 として整え、64KiB を超えたら切り詰める (Vestigium の jsonl.ts の truncate と同じ結果)
 #include "portus/vestigium.hpp"
 

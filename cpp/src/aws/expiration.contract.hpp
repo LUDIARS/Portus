@@ -1,3 +1,4 @@
+// Domain: external-clients
 #pragma once
 
 #include <cstdint>

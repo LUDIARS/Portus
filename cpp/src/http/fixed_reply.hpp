@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //ハンドラを通さずにサーバーが返す応答 (src 内部専用)。既定の本文と、差し替え口の呼び出しだけを持つ
 #include <string_view>

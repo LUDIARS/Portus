@@ -1,3 +1,4 @@
+// Domain: web-push
 #pragma once
 //Web Push 送信 (RFC 8291 の暗号化 + RFC 8292 VAPID)
 #include <stdexcept>

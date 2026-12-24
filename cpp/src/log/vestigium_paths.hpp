@@ -1,3 +1,4 @@
+// Domain: observability
 #pragma once
 //Vestigium のログの置き場所 (<logs_dir>/<service_code>) を決める
 #include <filesystem>

@@ -1,3 +1,4 @@
+// Domain: http-server
 #pragma once
 //配布物の静的配信。返すファイルを起動時に列挙して固定し、ファイルごとに GET と HEAD のルートを作る (表に無いものは 404 のまま)。
 //  ハンドラは要求ごとにディスクを同期で調べて読む (ブロックする)。HttpServerOptions::worker_threads を 1 以上にした構成で使う

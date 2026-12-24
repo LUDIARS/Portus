@@ -15,6 +15,9 @@
     },
     {
       "pathPattern": "(^|/)cpp/tests/ws_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/ws_client_test\\.cpp$"
     }
   ]
 }

@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #include "json_parse_meter.hpp"
 
 #include <lorica/checked_size.hpp>

@@ -1,3 +1,4 @@
+// Domain: external-clients
 #pragma once
 //1 本の接続 (平文または TLS) を、全体の期限と取り消しの印の付きで読み書きする (src 内部専用)
 #include <atomic>

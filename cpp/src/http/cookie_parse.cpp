@@ -1,3 +1,4 @@
+// Domain: http-server
 //要求の Cookie ヘッダを読む (hono/cookie 4.13 の parse と同じ規則)
 #include "portus/http_cookie.hpp"
 

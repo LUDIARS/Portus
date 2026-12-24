@@ -1,3 +1,4 @@
+// Domain: foundation-runtime
 #include "portus/json.hpp"
 
 //値の組み立てと読み出し。出力は json_write.cpp、解析は json_parse.cpp

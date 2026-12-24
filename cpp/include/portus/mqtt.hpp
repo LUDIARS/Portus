@@ -1,3 +1,4 @@
+// Domain: external-clients
 #pragma once
 //MQTT 3.1.1 の購読用クライアント。使う機能 (CONNECT / SUBSCRIBE / 受信 PUBLISH の QoS 0・1 / keep-alive / 自動再接続) だけを持つ
 //  送信 PUBLISH・QoS 2・will・TLS (mqtts://)・MQTT 5 は持たない

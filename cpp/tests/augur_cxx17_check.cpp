@@ -1,3 +1,4 @@
+// Domain: observability
 //公開ヘッダ augur/contract_runtime.hpp が C++17 の利用者から読めることの確認 (コンパイルだけ)。
 //  この TU はどの実行ファイルにもリンクしない (CMakeLists の portus_augur_cxx17_check)。
 //  ヘッダの mtime_ms・utf8_path は機能検査マクロで本体が変わるので、C++17 の TU を C++23 の libportus と

@@ -1,3 +1,4 @@
+// Domain: observability
 #include "vestigium_day.hpp"
 
 #include <cstdio>

@@ -1,3 +1,4 @@
+// Domain: postgres-client
 // Threads of connection attempts. Thread creation is injected so the exhausted-OS path runs without
 // exhausting anything.
 #include "test.hpp"
