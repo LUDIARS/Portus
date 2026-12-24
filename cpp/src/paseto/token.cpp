@@ -52,6 +52,7 @@ namespace detail {
 
 std::optional<PasetoToken> parse_v4_public_token(std::string_view token, std::string_view implicit_assertion, std::size_t max_token_bytes) {
 	//外から来るトークンは上限の内側にあるものだけを読む
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): 同じバイト列を std::byte で見る (§C2.5)
 	if (!lorica::byte_view::make(reinterpret_cast<const std::byte*>(token.data()), token.size(), max_token_bytes)) return std::nullopt;
 	if (token.substr(0, kHeader.size()) != kHeader) return std::nullopt;
 

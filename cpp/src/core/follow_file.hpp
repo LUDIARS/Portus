@@ -6,12 +6,6 @@
 #include <span>
 
 #ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0602
 #endif
@@ -20,6 +14,11 @@
 #endif
 
 namespace portus::detail {
+
+// Shared by follow_file_win.cpp and follow_file_posix.cpp.
+// Throws std::invalid_argument for an empty path or one with a NUL, otherwise returns the same reference.
+const std::filesystem::path& validate_follow_path(const std::filesystem::path& path);
+[[noreturn]] void reject_non_regular_file();
 
 // Owns one platform file handle and translates metadata and positional reads.
 // Thread-safety: thread-safe — reads take an explicit offset (POSIX pread; a mutex guards the file pointer on Windows).

@@ -21,12 +21,27 @@ endif()
 find_package(OpenSSL 3.0 REQUIRED)
 find_package(Threads REQUIRED)
 
+# OS で中身が変わる部品は <name>_win.cpp / <name>_posix.cpp に分け、ここで選ぶ。
+if(WIN32)
+	set(portus_os win)
+else()
+	set(portus_os posix)
+endif()
+
+# windows.h の min/max マクロと余分なヘッダを、Portus 自身のターゲットの全 TU で同じように切る (利用側には配らない)。
+function(portus_windows_defines target)
+	if(WIN32)
+		target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+	endif()
+endfunction()
+
 add_library(portus STATIC
 	src/paging/db.cpp
 	src/paging/db_columns.cpp
 	src/paging/db_rejected.cpp
 	src/paging/keyset.cpp
 	src/core/socket.cpp
+	src/core/socket_${portus_os}.cpp
 	src/core/event_loop.cpp
 	src/core/thread_pool.cpp
 	src/core/tcp_conn.cpp
@@ -49,7 +64,9 @@ add_library(portus STATIC
 	src/core/env.cpp
 	src/core/file_follow.cpp
 	src/core/follow_file.cpp
+	src/core/follow_file_${portus_os}.cpp
 	src/core/stop_signal.cpp
+	src/core/stop_signal_${portus_os}.cpp
 	src/text/iso8601.cpp
 	src/text/utf8_decode.cpp
 	src/text/ecma_space.cpp
@@ -75,6 +92,7 @@ add_library(portus STATIC
 	src/log/vestigium_format.cpp
 	src/log/vestigium_sweep.cpp
 	src/log/vestigium_sink.cpp
+	src/log/vestigium_os_${portus_os}.cpp
 	src/http/message.cpp
 	src/http/reply.cpp
 	src/http/body.cpp
@@ -95,6 +113,7 @@ add_library(portus STATIC
 	src/http/static_path.cpp
 	src/http/static_range.cpp
 	src/http/static_file_access.cpp
+	src/http/static_file_os_${portus_os}.cpp
 	src/http/static_files.cpp
 	src/ws/frame.cpp
 	src/ws/handshake.cpp
@@ -127,6 +146,7 @@ target_compile_features(portus PRIVATE cxx_std_23)
 # portus/http_multipart.hpp が lorica::input_budget を受けるので、Lorica::boundary (ヘッダのみ) は利用側にも見せる
 target_link_libraries(portus PUBLIC OpenSSL::SSL OpenSSL::Crypto Threads::Threads Lorica::boundary)
 lorica_harden_target(portus)
+portus_windows_defines(portus)
 if(WIN32)
 	target_link_libraries(portus PUBLIC ws2_32)
 endif()
@@ -165,6 +185,7 @@ if(portus_build_postgres)
 	target_compile_features(portus_postgres PRIVATE cxx_std_23)
 	target_link_libraries(portus_postgres PUBLIC portus PRIVATE PostgreSQL::PostgreSQL Lorica::boundary Threads::Threads)
 	lorica_harden_target(portus_postgres)
+	portus_windows_defines(portus_postgres)
 	if(MSVC)
 		target_compile_options(portus_postgres PRIVATE /W4)
 	else()
@@ -179,6 +200,7 @@ if(PORTUS_BUILD_EXAMPLES)
 	add_executable(portus_hello examples/hello_server.cpp)
 	target_link_libraries(portus_hello PRIVATE portus)
 	lorica_harden_target(portus_hello)
+	portus_windows_defines(portus_hello)
 endif()
 
 if(PORTUS_BUILD_TESTS)
@@ -223,9 +245,11 @@ if(PORTUS_BUILD_TESTS)
 	target_compile_features(portus_tests_cxx23 PRIVATE cxx_std_23)
 	target_link_libraries(portus_tests_cxx23 PRIVATE portus)
 	lorica_harden_target(portus_tests_cxx23)
+	portus_windows_defines(portus_tests_cxx23)
 	# json_test は Json::parse に渡す lorica::input_budget を自分で作る
 	target_link_libraries(portus_tests PRIVATE portus portus_tests_cxx23 Lorica::boundary)
 	lorica_harden_target(portus_tests)
+	portus_windows_defines(portus_tests)
 	add_test(NAME portus_tests COMMAND portus_tests)
 
 	if(TARGET portus_postgres)
@@ -248,6 +272,7 @@ if(PORTUS_BUILD_TESTS)
 			target_include_directories(${postgres_test} PRIVATE src/postgres)
 			target_link_libraries(${postgres_test} PRIVATE portus_postgres PostgreSQL::PostgreSQL)
 			lorica_harden_target(${postgres_test})
+			portus_windows_defines(${postgres_test})
 			if(MSVC)
 				target_compile_options(${postgres_test} PRIVATE /W4)
 			else()
@@ -282,4 +307,5 @@ if(PORTUS_BUILD_TESTS)
 	set_target_properties(portus_augur_cxx17_check PROPERTIES CXX_STANDARD 17)
 	target_link_libraries(portus_augur_cxx17_check PRIVATE portus)
 	lorica_harden_target(portus_augur_cxx17_check)
+	portus_windows_defines(portus_augur_cxx17_check)
 endif()

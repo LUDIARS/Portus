@@ -173,6 +173,7 @@ MultipartResult parse_multipart_form_data(std::string_view content_type, std::st
 	std::string boundary;
 	result.status = detail::multipart_boundary(content_type, boundary);
 	if (result.status != MultipartStatus::ok) return result;
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): 同じバイト列を std::byte で見る (§C2.5)
 	if (!lorica::byte_view::make(reinterpret_cast<const std::byte*>(body.data()), body.size(), limits.max_body_bytes)) {
 		result.status = MultipartStatus::body_too_large;
 		return result;

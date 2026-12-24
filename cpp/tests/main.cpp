@@ -78,16 +78,20 @@ portus::socket_t connect_with_receive_buffer(int port, int bytes, int* granted) 
 #ifdef _WIN32
 	const SOCKET fd = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	if (fd == INVALID_SOCKET) throw std::runtime_error("socket() failed");
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Winsock の setsockopt は値を char* で受ける (§C2.5)
 	setsockopt(fd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&bytes), sizeof(bytes));
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): ソケット API はアドレスを sockaddr* で受け渡す (§C2.5)
 	if (::connect(fd, reinterpret_cast<const struct sockaddr*>(&addr), sizeof(addr)) != 0) {
 		closesocket(fd);
 		throw std::runtime_error("connect() failed");
 	}
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Winsock の getsockopt は値を char* で受ける (§C2.5)
 	getsockopt(fd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<char*>(&got), &got_len);
 #else
 	const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
 	if (fd < 0) throw std::runtime_error("socket() failed");
 	setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &bytes, sizeof(bytes));
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): ソケット API はアドレスを sockaddr* で受け渡す (§C2.5)
 	if (::connect(fd, reinterpret_cast<const struct sockaddr*>(&addr), sizeof(addr)) != 0) {
 		::close(fd);
 		throw std::runtime_error("connect() failed");

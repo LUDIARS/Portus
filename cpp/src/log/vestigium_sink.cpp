@@ -9,36 +9,15 @@
 #include <string>
 #include <system_error>
 
-#ifdef _WIN32
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
-
 #include "append_file.hpp"
 #include "portus/util.hpp"
 #include "vestigium_day.hpp"
+#include "vestigium_os.hpp"
 #include "vestigium_paths.hpp"
 
 namespace portus {
 
 namespace {
-
-long current_process_id() {
-#ifdef _WIN32
-	return static_cast<long>(_getpid());
-#else
-	return static_cast<long>(getpid());
-#endif
-}
-
-//Windows の system_category の文は ANSI コードページの各国語になるので、番号だけを出す
-std::string describe(const std::error_code& error) {
-#ifdef _WIN32
-	if (error.category() == std::system_category()) return "system error " + std::to_string(error.value());
-#endif
-	return error.message();
-}
 
 std::string validated_code(const std::string& code) {
 	auto normalized = normalize_vestigium_service_code(code);
@@ -77,7 +56,7 @@ struct VestigiumSink::Impl {
 	void report(std::string_view what, const std::error_code& error) {
 		if (failing) return;
 		failing = true;
-		const std::string line = "[vestigium] write failed: " + std::string(what) + ": " + describe(error) + "\n";
+		const std::string line = "[vestigium] write failed: " + std::string(what) + ": " + detail::describe_os_error(error) + "\n";
 		std::fwrite(line.data(), 1, line.size(), stderr);
 	}
 
@@ -120,7 +99,7 @@ VestigiumSink::VestigiumSink(VestigiumSinkOptions options) : impl_(std::make_uni
 	impl_->sweep_interval_ms = validated_sweep_interval(options.sweep_interval_ms);
 	impl_->capture_console = options.capture_console;
 	impl_->dir = detail::resolve_vestigium_logs_dir(options.logs_dir) / impl_->code;
-	impl_->pid = current_process_id();
+	impl_->pid = detail::current_process_id();
 	if (impl_->sweeps()) impl_->sweep_now();
 }
 

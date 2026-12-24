@@ -7,12 +7,6 @@
 
 #if defined(_WIN32)
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
 #include <windows.h>
 
 namespace portus::detail {
@@ -23,6 +17,7 @@ constexpr std::size_t kMaxChunk = std::size_t{ 1 } << 30;	//WriteFile 1 回の�
 
 std::error_code last_error() { return { static_cast<int>(GetLastError()), std::system_category() }; }
 
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Windows の HANDLE と、ヘッダに出す整数型の持ち方との変換 (§C2.5)
 HANDLE to_native(AppendHandle handle) { return reinterpret_cast<HANDLE>(handle); }
 
 }
@@ -37,6 +32,7 @@ std::error_code open_append_handle(const std::filesystem::path& path, AppendHand
 	const HANDLE handle = CreateFileW(path.c_str(), FILE_APPEND_DATA | SYNCHRONIZE,
 		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (handle == INVALID_HANDLE_VALUE) return last_error();
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): Windows の HANDLE と、ヘッダに出す整数型の持ち方との変換 (§C2.5)
 	out = reinterpret_cast<AppendHandle>(handle);
 	return {};
 }

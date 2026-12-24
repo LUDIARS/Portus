@@ -68,12 +68,15 @@ std::string other_key() {
 //テスト側の署名は OpenSSL を直接呼び、PAE も自前で組む (ライブラリの実装と独立に作る)
 std::string ed25519_sign(const std::string& seed, const std::string& message) {
 	std::unique_ptr<EVP_PKEY, PkeyFree> key(EVP_PKEY_new_raw_private_key(EVP_PKEY_ED25519, nullptr,
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 		reinterpret_cast<const unsigned char*>(seed.data()), seed.size()));
 	std::unique_ptr<EVP_MD_CTX, MdCtxFree> ctx(EVP_MD_CTX_new());
 	std::string signature(64, '\0');
 	std::size_t len = signature.size();
 	if (!key || !ctx || EVP_DigestSignInit(ctx.get(), nullptr, nullptr, nullptr, key.get()) != 1
+		// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 		|| EVP_DigestSign(ctx.get(), reinterpret_cast<unsigned char*>(&signature[0]), &len,
+			// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
 			reinterpret_cast<const unsigned char*>(message.data()), message.size()) != 1) {
 		testing::report_failure(__FILE__, __LINE__, "Ed25519 signing failed");
 	}
