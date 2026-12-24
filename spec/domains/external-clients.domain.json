@@ -1,6 +1,6 @@
 {
   "name": "external-clients",
-  "description": "外部サービスへの最小クライアント。AWS (SigV4 / S3 / 認証情報)、Redis (RESP)、MQTT (C++ 版の購読用)、AI / Notion API、共通の JSON fetch。",
+  "description": "外部サービスへの最小クライアント。AWS (SigV4 / S3 / 認証情報)、Redis (RESP)、MQTT (C++ 版の購読用)、AI / Notion API、共通の JSON fetch と、取り消しの印付きの待ち。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
@@ -45,6 +45,9 @@
     },
     {
       "pathPattern": "(^|/)cpp/tests/mqtt_test\\.cpp$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/net-cancel-ws-protocol\\.md$"
     }
   ]
 }
