@@ -27,6 +27,7 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/http.hpp` | 表駆動ルータ、HTTP/1.1 サーバ、ミドルウェア、ボディ上限。選択式で厳密なパス照合・HEAD・`{name:*}`・ルートごとの本文上限と受付判定・404/413/500 の差し替え・CORS・切断の印・正常停止 ([仕様](../spec/feature/http-server-routing.md)) | `http` |
 | `portus/tls.hpp` | TLS の待ち受け (HTTPS / wss のサーバ側) | (Node の `https`) |
 | `portus/tls_mutual.hpp` | [両端が証明書を示し合う TLS 1.3](../spec/feature/tls-mutual.md)。サービス間の接続用。相手を確かめる関数を渡す | なし |
+| `portus/service_server.hpp`, `service_client.hpp` | [サービス間の接続](../spec/feature/service-connection.md) (`portus::service`)。相互認証の TLS の上の独自フレームで、要求を受ける・出す | なし |
 | `portus/http_static.hpp` | [静的配信](../spec/feature/http-content.md)。起動時に列挙したファイルごとの GET/HEAD ルート、MIME 表、`Last-Modified`、単一 `Range`。ディスクを同期で読むので `worker_threads` は 1 以上で使う | なし |
 | `portus/http_cookie.hpp` | [Cookie](../spec/feature/http-content.md) の解析と `Set-Cookie`・削除の組み立て (hono/cookie と同じ規則) | なし |
 | `portus/markup.hpp` | [HTML の組み立て](../spec/feature/html-markup.md)。ひな形をコンパイル時に検査し、値を本文・属性・アドレスのどこに入るかに合わせてエスケープする。C++20 以降が要る | なし |
@@ -160,6 +161,28 @@ https.listen(8443, "0.0.0.0");
 | 入出力 | OpenSSL のメモリ BIO を通す。ソケットの読み書き・送信待ちの上限・読み止めは平文のときと同じ |
 | 閉じ方 | `Connection: close` などで閉じるときは close_notify を送ってから閉じる |
 | PEM の上限 | 256 KiB、チェーンの証明書は 16 枚まで |
+
+## サービス間の接続
+
+`portus::service` をリンクすると、相互認証の TLS の上で、サービスどうしが独自フレームで要求と答えをやり取りできる (仕様は AIFormat の `protocol/service-transport.md`、決め方は [サービス間の接続](../spec/feature/service-connection.md))。
+
+```cpp
+#include "portus/service_server.hpp"
+
+auto tls = TlsMutualContext::create(TlsRole::server, {
+	.certificate_chain_pem = certificate, .private_key_pem = private_key, .alpn = std::string(kServiceAlpn),
+	.verify_peer = [&](const TlsPeerView& peer) { return registry.service_of(peer.key_sha256); },	//登録した鍵の持ち主
+});
+ServiceServerOptions options;
+options.tls = tls.context;
+auto made = ServiceServer::create(loop, std::move(options), authenticate);	//authenticate: 要求ごとの資格を確かめる。待ってよい
+made.server->add(ServiceOperation{ 0x0101, 1, false, errors, [](const ServiceCaller& caller, const Json& params) -> ServiceAnswer {
+	return Json::object({ { "ok", true } });
+} });
+made.server->listen(port);
+```
+
+呼ぶ側は `ServiceClient` を相手ごとに 1 つ持つ。切れたら自分で張り直す。送った後に切れた要求は `unknown` で返し、勝手に送り直さない。
 
 ## WebSocket
 

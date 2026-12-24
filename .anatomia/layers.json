@@ -51,6 +51,10 @@
     { "glob": "src/http/**", "layer": "domain-logic" },
     { "glob": "src/ws/**", "layer": "domain-logic" },
 
+    { "glob": "cpp/src/service/**", "layer": "application" },
+    { "glob": "cpp/include/portus/service_client.hpp", "layer": "application" },
+    { "glob": "cpp/include/portus/service_server.hpp", "layer": "application" },
+    { "glob": "cpp/include/portus/service_types.hpp", "layer": "application" },
     { "glob": "cpp/src/net/**", "layer": "application" },
     { "glob": "cpp/src/ai/**", "layer": "application" },
     { "glob": "cpp/src/aws/**", "layer": "application" },

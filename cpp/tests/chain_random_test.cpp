@@ -31,11 +31,12 @@ public:
 		operation_.timeout_ms = 20000;
 		operation_.read_only = true;
 		operation_.cancellable = true;
+		operation_.durable = seed % 2 == 0;
 		context_.chain = "c-1";
 		context_.unit_limit = 40;
 		call_ = std::make_shared<ChainCall>(context_, portus::ChainCallTiming{ 1000, 20000, 2000 }, 0);
 		const auto id = inbox_.open(call_);
-		CHECK(host_.accept(peer_, operation_, context_, "d", { connection_, id }, 0, out_).kind == portus::ChainAdmission::Kind::started);
+		CHECK(host_.accept(peer_, operation_, context_, std::string(64, 'd'), { connection_, id }, 0, out_).kind == portus::ChainAdmission::Kind::started);
 		CHECK_EQ(host_.tree(key_)->start("1", 0), ChainChange::ok);
 	}
 
@@ -45,10 +46,13 @@ public:
 			act();
 			host_.flush(key_, now_, out_);
 			host_.poll(now_, out_);
+			CHECK(!host_.next_due() || *host_.next_due() > now_);	//時刻が過去に残らない
+			save(pick(3) == 0);
 			deliver();
 			check_tree();
 		}
 		if (blocked_) host_.set_writable(connection_, true, now_, out_);
+		for (int i = 0; i < 3; ++i) save(true);
 		deliver();
 		check_same();
 	}
@@ -65,6 +69,17 @@ private:
 	std::string pick_unit() {
 		const auto trace = host_.tree(key_)->envelope().trace;
 		return trace[static_cast<std::size_t>(pick(static_cast<int>(trace.size())))].unit;
+	}
+
+	//保存は、始めてから何手か後に終わる
+	void save(bool completes) {
+		if (saving_ && completes) {
+			const auto seq = *saving_;
+			saving_.reset();
+			host_.saved(key_, seq, now_, out_);
+		}
+		if (!saving_ && !out_.save.empty()) saving_ = host_.record(key_)->envelope.seq;
+		out_.save.clear();
 	}
 
 	void act() {
@@ -125,8 +140,12 @@ private:
 	}
 
 	void send_read(const std::shared_ptr<ChainCall>& call) {
-		const auto id = inbox_.open(call);
-		CHECK(!host_.read(peer_, call->read_request(), { connection_, id }, now_, out_).has_value());
+		const auto id = inbox_.open_read(call);
+		//答えを待つ要求が多すぎるときだけ断られる
+		const auto error = host_.read(peer_, call->read_request(), { connection_, id }, now_, out_);
+		if (!error) return;
+		CHECK(*error == portus::ChainError::busy);
+		CHECK(inbox_.on_error(id).read);
 	}
 
 	void deliver() {
@@ -142,7 +161,9 @@ private:
 			//push は、待っている番号にだけ届く
 			if (frame.kind == ServiceFrameKind::push) CHECK(received.call == call_);
 		}
-		out_ = ChainHostOutput{};
+		out_.frames.clear();
+		out_.released.clear();
+		out_.check.clear();
 	}
 
 	void check_tree() {
@@ -177,6 +198,7 @@ private:
 	std::uint64_t connection_ = 1;
 	std::int64_t now_ = 0;
 	bool blocked_ = false;
+	std::optional<std::uint64_t> saving_;
 };
 
 }

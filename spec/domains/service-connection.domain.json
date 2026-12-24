@@ -1,0 +1,20 @@
+{
+  "name": "service-connection",
+  "description": "サービス間の接続。相互認証の TLS の上でフレームをやり取りし、要求を決まった順に確かめて操作へ渡す側と、張ったままの接続で要求を出す側を持つ。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)cpp/src/service/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/include/portus/service_(?:client|server|types)\\.hpp$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/service_(?:fixture|connection_test)\\.[ch]pp$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/service-connection\\.md$"
+    }
+  ]
+}

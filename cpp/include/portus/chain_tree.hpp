@@ -43,7 +43,7 @@ enum class ChainChange {
 	no_unit,		//その unit は無い
 	wrong_state,	//今の状態ではできない (終端、始まっていない、取消の後の追加など)
 	invalid,		//引数が仕様に反する (after が兄弟でない、名前の形、封筒の相手が違うなど)
-	too_large,		//大きさの上限を超える。値は入れていない
+	too_large,		//大きさか入れ子 (12) の上限を超えるか、CBOR にできない。値は入れていない
 	limit,			//単位の数か深さの上限。足さずに、親の失敗 (unit-limit) を記録した
 };
 
@@ -89,6 +89,7 @@ public:
 	std::vector<std::string> take_ready();
 	//前に受け取ってから増えた、止めるべき単位 (ほかのサービスを呼ぶ単位なら、相手にも取消を送る)
 	std::vector<std::string> take_stops();
+	bool has_stops() const { return !stops_.empty(); }
 
 	const std::string& chain() const { return chain_; }
 	const std::string& call() const { return call_; }
@@ -102,6 +103,7 @@ public:
 	std::size_t unit_count() const { return nodes_.size(); }
 	std::size_t units_left() const;	//まだ足せる数。相手に渡した分を除く
 	const ChainUnit* find(std::string_view unit) const;
+	std::optional<std::size_t> call_limit(std::string_view unit) const;	//呼び出しの単位で、相手に渡す unitLimit。呼び出しでなければ空
 
 	//seq が after_seq より大きい単位を、seq の順に入れた封筒
 	ChainEnvelope envelope(std::uint64_t after_seq = 0) const;
@@ -145,6 +147,7 @@ private:
 	//tree_settle.cpp
 	bool own_part_open(std::size_t index) const;
 	bool is_ready(std::size_t index) const;
+	bool misses_after(std::size_t index) const;	//待つ兄弟が、後ろを始めない終わり方をした
 	void queue_ready(std::size_t index);
 	void queue_ready_children(std::size_t index);
 	void end(std::size_t index, Outcome outcome, std::int64_t now_ms);
@@ -162,9 +165,9 @@ private:
 
 	//tree_remote.cpp
 	bool accepts_rows(const Node& call, const ChainEnvelope& envelope) const;
-	bool charge_new_values(ChainUnit& row, const ChainUnit* known);
+	bool keep_or_charge_values(ChainUnit& row, const ChainUnit* known);
 	ChainChange copy_row(std::size_t call, ChainUnit row, const RowFilter& filter);
-	void close_foreign_rows(std::size_t call, const ChainUnit& remote_root, std::int64_t now_ms);
+	void close_foreign_rows(std::size_t call, const std::string& kind, std::int64_t now_ms);
 
 	std::string chain_;
 	std::string call_;

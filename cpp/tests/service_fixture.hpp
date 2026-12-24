@@ -41,6 +41,7 @@ portus::ServiceServerOptions server_options(const ServiceKeys& keys);
 portus::ServiceClientOptions client_options(const ServiceKeys& keys, int port);
 
 //TLS までは正しく、フレームは好きなバイト列を送る相手
+//Thread-safety: thread-compatible
 class RawPeer {
 public:
 	RawPeer(const ServiceKeys& keys, int port);

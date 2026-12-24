@@ -30,6 +30,8 @@ namespace {
 
 const ChainPeer kPeer{ "concordia", "" };
 const ChainPeer kUser{ "concordia", "user-1" };
+const std::string kDigest(64, 'd');
+const std::string kOther(64, '0');
 const ChainKey kKey{ "concordia", "c-81", "1" };
 
 ChainOperation operation(bool durable = false) {
@@ -114,7 +116,7 @@ bool refused_with(const ChainAdmission& admission, ChainError error) {
 TEST(chain_host_answers_in_time, "chain_host: 規定時間内に終われば、終端の封筒を response で一度だけ返す") {
 	ChainHost host;
 	ChainHostOutput out;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
 	host.flush(kKey, 10, out);
 	CHECK(out.frames.empty());
@@ -135,7 +137,7 @@ TEST(chain_host_pending_then_push, "chain_host: 規定時間を過ぎたら pend
 	ChainHostOutput out;
 	ChainContext ctx = context();
 	ctx.wait_ms = 300;	//宣言より短い方を使う
-	CHECK(started(host.accept(kPeer, operation(), ctx, "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), ctx, kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
 	host.flush(kKey, 0, out);
 	host.poll(299, out);
@@ -172,14 +174,14 @@ TEST(chain_host_pending_then_push, "chain_host: 規定時間を過ぎたら pend
 TEST(chain_host_same_request, "chain_host: 同じ要求は一度だけ実行し、今の封筒で答える。内容か利用者が違えば CONFLICT") {
 	ChainHost host;
 	ChainHostOutput out;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
-	CHECK(host.accept(kPeer, operation(), context(), "d", to(1, 13), 10, out).kind == ChainAdmission::Kind::existing);
+	CHECK(host.accept(kPeer, operation(), context(), kDigest, to(1, 13), 10, out).kind == ChainAdmission::Kind::existing);
 	auto sent = take(out);
 	CHECK(sent.size() == 1 && sent[0].request_id == 13 && sent[0].envelope.state == ChainState::pending);
-	CHECK(refused_with(host.accept(kPeer, operation(), context(), "other", to(1, 14), 10, out), ChainError::conflict));
-	CHECK(refused_with(host.accept(kUser, operation(), context(), "d", to(1, 14), 10, out), ChainError::conflict));
-	CHECK(started(host.accept(ChainPeer{ "lictor", "" }, operation(), context(), "d", to(2, 1), 10, out)));	//識別は呼び出し元ごと
+	CHECK(refused_with(host.accept(kPeer, operation(), context(), kOther, to(1, 14), 10, out), ChainError::conflict));
+	CHECK(refused_with(host.accept(kUser, operation(), context(), kDigest, to(1, 14), 10, out), ChainError::conflict));
+	CHECK(started(host.accept(ChainPeer{ "lictor", "" }, operation(), context(), kDigest, to(2, 1), 10, out)));	//識別は呼び出し元ごと
 
 	//元の要求には一度だけ答えるが、続きは新しい届け先にだけ届く
 	host.poll(1010, out);
@@ -192,7 +194,7 @@ TEST(chain_host_same_request, "chain_host: 同じ要求は一度だけ実行し�
 TEST(chain_host_reconnect, "chain_host: 切断しても続け、ReadChain で欠けた行を渡し、以後の push は新しい接続にだけ送る") {
 	ChainHost host;
 	ChainHostOutput out;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
 	host.poll(1000, out);
 	const auto seen = take(out)[0].envelope.seq;
@@ -217,7 +219,7 @@ TEST(chain_host_reconnect, "chain_host: 切断しても続け、ReadChain で欠
 TEST(chain_host_read_before_answer, "chain_host: 元の要求の応答より先に ReadChain を受けたら、続きは ReadChain の番号にだけ届く") {
 	ChainHost host;
 	ChainHostOutput out;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
 	CHECK(!host.read(kPeer, { "c-81", "1", 0 }, to(1, 13), 100, out).has_value());
 	CHECK_EQ(take(out)[0].request_id, 13u);
@@ -231,7 +233,7 @@ TEST(chain_host_read_before_answer, "chain_host: 元の要求の応答より先�
 TEST(chain_host_hides_others, "chain_host: 別のサービスか利用者のチェーンは、無いものと見分けられない") {
 	ChainHost host;
 	ChainHostOutput out;
-	CHECK(started(host.accept(kUser, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kUser, operation(), context(), kDigest, to(1, 12), 0, out)));
 	CHECK(host.read(ChainPeer{ "lictor", "user-1" }, { "c-81", "1", 0 }, to(2, 1), 1, out) == ChainError::not_found);
 	CHECK(host.read(ChainPeer{ "concordia", "user-2" }, { "c-81", "1", 0 }, to(2, 1), 1, out) == ChainError::not_found);
 	CHECK(host.read(kPeer, { "c-81", "1", 0 }, to(2, 1), 1, out) == ChainError::not_found);
@@ -247,28 +249,28 @@ TEST(chain_host_refusals, "chain_host: 過ぎた期限・収まらない深さ�
 	ChainHostOutput out;
 	ChainContext late = context();
 	late.deadline_ms = 100;
-	CHECK(refused_with(host.accept(kPeer, operation(), late, "d", to(1, 1), 100, out), ChainError::invalid_argument));
+	CHECK(refused_with(host.accept(kPeer, operation(), late, kDigest, to(1, 1), 100, out), ChainError::invalid_argument));
 	ChainContext deep = context();
 	deep.call = "1.1.1.1.1.1.1.1";
 	ChainOperation two_levels = operation();
 	two_levels.required_depth = 2;
 	two_levels.required_units = 2;
-	CHECK(refused_with(host.accept(kPeer, two_levels, deep, "d", to(1, 1), 0, out), ChainError::limit_exceeded));
+	CHECK(refused_with(host.accept(kPeer, two_levels, deep, kDigest, to(1, 1), 0, out), ChainError::limit_exceeded));
 	ChainContext narrow = context();
 	narrow.unit_limit = 1;
-	CHECK(refused_with(host.accept(kPeer, two_levels, narrow, "d", to(1, 1), 0, out), ChainError::limit_exceeded));
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 1), 0, out)));
-	CHECK(refused_with(host.accept(kPeer, operation(), context("c-82"), "d", to(1, 2), 0, out), ChainError::busy));
-	CHECK(started(host.accept(ChainPeer{ "lictor", "" }, operation(), context(), "d", to(2, 1), 0, out)));
+	CHECK(refused_with(host.accept(kPeer, two_levels, narrow, kDigest, to(1, 1), 0, out), ChainError::limit_exceeded));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 1), 0, out)));
+	CHECK(refused_with(host.accept(kPeer, operation(), context("c-82"), kDigest, to(1, 2), 0, out), ChainError::busy));
+	CHECK(started(host.accept(ChainPeer{ "lictor", "" }, operation(), context(), kDigest, to(2, 1), 0, out)));
 	const auto unit = begin(host);
 	complete(host, unit, 1, out);
-	CHECK(started(host.accept(kPeer, operation(), context("c-82"), "d", to(1, 2), 2, out)));
+	CHECK(started(host.accept(kPeer, operation(), context("c-82"), kDigest, to(1, 2), 2, out)));
 }
 
 TEST(chain_host_cancel, "chain_host: 取消は一度だけ記録し、終わった後は already-terminal、取り消せない操作は断る") {
 	ChainHost host;
 	ChainHostOutput out;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
 	auto reply = host.cancel(kPeer, { "c-81", "1", "x1", "stop" }, 10, out);
 	CHECK(!reply.error && reply.reply.disposition == portus::CancelDisposition::requested && reply.reply.state == ChainState::pending);
@@ -285,7 +287,7 @@ TEST(chain_host_cancel, "chain_host: 取消は一度だけ記録し、終わっ�
 
 	ChainOperation fixed = operation();
 	fixed.cancellable = false;
-	CHECK(started(host.accept(kPeer, fixed, context("c-82"), "d", to(1, 13), 30, out)));
+	CHECK(started(host.accept(kPeer, fixed, context("c-82"), kDigest, to(1, 13), 30, out)));
 	CHECK(host.cancel(kPeer, { "c-82", "1", "x", "stop" }, 31, out).error == ChainError::cancel_unsupported);
 }
 
@@ -294,13 +296,20 @@ TEST(chain_host_deadline, "chain_host: 完了の期限で timed_out を送り、
 	ChainHostOutput out;
 	ChainContext ctx = context();
 	ctx.deadline_ms = 5000;
-	CHECK(started(host.accept(kPeer, operation(), ctx, "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), ctx, kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
-	const auto child = host.child_context(kKey, unit, 4, 200);
-	CHECK(child && child->deadline_ms == 4000 && child->wait_ms == 800 && child->call == unit && child->unit_limit == 4);
+	UnitSpec call;
+	call.name = "call";
+	call.start = true;
+	call.req = portus::UnitRequest{ "excubitor", "StartService", Json::object() };
+	call.call_unit_limit = 4;
+	const auto calling = host.tree(kKey)->add("1", call, 0).unit;
+	CHECK(!host.child_context(kKey, unit, 200).has_value());	//呼び出しの単位ではない
+	const auto child = host.child_context(kKey, calling, 200);
+	CHECK(child && child->deadline_ms == 4000 && child->wait_ms == 800 && child->call == calling && child->unit_limit == 4);
 	host.poll(1000, out);
 	CHECK_EQ(take(out).size(), 1u);
-	CHECK(!host.child_context(kKey, unit, 4, 2000)->wait_ms.has_value());	//答えた後は相手の宣言に任せる
+	CHECK(!host.child_context(kKey, calling, 2000)->wait_ms.has_value());	//答えた後は相手の宣言に任せる
 	host.poll(4999, out);
 	CHECK(out.frames.empty());
 	host.poll(5000, out);
@@ -312,7 +321,7 @@ TEST(chain_host_deadline, "chain_host: 完了の期限で timed_out を送り、
 TEST(chain_host_retention, "chain_host: 保持が終わると GONE、24 時間後に記録も消える") {
 	ChainHost host;
 	ChainHostOutput out;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
 	complete(host, begin(host), 100, out);
 	(void)take(out);
 	CHECK(host.retained_bytes() > 0);
@@ -322,7 +331,7 @@ TEST(chain_host_retention, "chain_host: 保持が終わると GONE、24 時間�
 	CHECK(host.tree(kKey) == nullptr);
 	CHECK_EQ(host.retained_bytes(), 0u);
 	CHECK(host.read(kPeer, { "c-81", "1", 0 }, to(1, 13), 3700000, out) == ChainError::gone);
-	CHECK(refused_with(host.accept(kPeer, operation(), context(), "d", to(1, 13), 3700000, out), ChainError::gone));
+	CHECK(refused_with(host.accept(kPeer, operation(), context(), kDigest, to(1, 13), 3700000, out), ChainError::gone));
 	host.poll(100 + 86400000, out);
 	CHECK(host.read(kPeer, { "c-81", "1", 0 }, to(1, 13), 86400100, out) == ChainError::not_found);
 	CHECK(!host.next_due().has_value());
@@ -333,7 +342,7 @@ TEST(chain_host_split, "chain_host: 一つのフレームに収まらない封�
 	options.max_body_bytes = 2000;
 	ChainHost host(options);
 	ChainHostOutput out;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
 	auto* tree = host.tree(kKey);
 	CHECK_EQ(tree->start("1", 0), ChainChange::ok);
 	for (int i = 0; i < 12; ++i) {
@@ -370,7 +379,7 @@ TEST(chain_host_split, "chain_host: 一つのフレームに収まらない封�
 TEST(chain_host_slow_reader, "chain_host: 送信待ちの間は送らず、最新の行だけにまとめる") {
 	ChainHost host;
 	ChainHostOutput out;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
 	host.poll(1000, out);
 	(void)take(out);
@@ -395,7 +404,7 @@ TEST(chain_host_revoked, "chain_host: 失効したら以後の結果を送らず
 	options.subject_valid = [&](const std::string& subject) { return subject == "user-1" && valid; };
 	ChainHost host(options);
 	ChainHostOutput out;
-	CHECK(started(host.accept(kUser, operation(), context(), "d", to(1, 12), 0, out)));
+	CHECK(started(host.accept(kUser, operation(), context(), kDigest, to(1, 12), 0, out)));
 	const auto unit = begin(host);
 	host.poll(1000, out);
 	const auto seen = take(out)[0].envelope.seq;
@@ -418,7 +427,7 @@ TEST(chain_host_revoked, "chain_host: 失効したら以後の結果を送らず
 	CHECK(sent.size() == 1 && sent[0].envelope.trace.size() == 2);
 
 	//終わった後、答える前に失効した
-	CHECK(started(host.accept(kUser, operation(), context("c-82"), "d", to(1, 13), 2000, out)));
+	CHECK(started(host.accept(kUser, operation(), context("c-82"), kDigest, to(1, 13), 2000, out)));
 	host.set_writable(1, false, 2000, out);
 	complete(host, begin(host, { "concordia", "c-82", "1" }), 2001, out, { "concordia", "c-82", "1" });
 	host.revoke_all_subjects(2002, out);
@@ -452,7 +461,7 @@ TEST(chain_host_durable, "chain_host: durable は保存が済むまで何も送�
 	CHECK(host.restore(*record.value, operation(true), 2000, out));
 	CHECK(!host.restore(*record.value, operation(true), 2000, out));
 	CHECK_EQ(out.save.size(), 1u);
-	host.saved(kKey, host.tree(kKey)->seq(), 2000, out);
+	host.saved(kKey, host.record(kKey)->envelope.seq, 2000, out);
 	out = {};
 	CHECK(!host.read(kPeer, { "c-81", "1", sent_seq }, to(2, 1), 2100, out).has_value());
 	const auto sent = take(out);
@@ -471,7 +480,7 @@ TEST(chain_host_json, "chain_host: 画面へは同じ封筒を JSON で返す") 
 	ChainHostOutput out;
 	ChainDestination screen = to(1, 1);
 	screen.encoding = portus::ChainEncoding::json;
-	CHECK(started(host.accept(kPeer, operation(), context(), "d", screen, 0, out)));
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, screen, 0, out)));
 	complete(host, begin(host), 1, out);
 	CHECK_EQ(out.frames.size(), 1u);
 	const auto parsed = portus::parse_chain_envelope(Json::parse(out.frames[0].body));
@@ -485,4 +494,141 @@ TEST(chain_digest, "chain_host: 要求の比較は ctx と待ち方の項目を�
 	CHECK(portus::chain_request_digest(1, 1, a) != portus::chain_request_digest(1, 1, b));
 	CHECK(portus::chain_request_digest(1, 1, a) != portus::chain_request_digest(1, 2, a));
 	CHECK_EQ(portus::chain_request_digest(1, 1, Json::object({ { "x", 1.5 } })), "");
+}
+
+TEST(chain_host_save_while_moving, "chain_host: 保存の間に木が進んでも、保存した所までを規定時間で答える") {
+	ChainHost host;
+	ChainHostOutput out;
+	CHECK(started(host.accept(kPeer, operation(true), context(), kDigest, to(1, 12), 0, out)));
+	(void)begin(host);
+	host.flush(kKey, 0, out);
+	auto* tree = host.tree(kKey);
+	const auto first = host.record(kKey)->envelope.seq;
+	const auto second = tree->add("1", running("second"), 10).unit;
+	out = {};
+	host.flush(kKey, 10, out);
+	CHECK(out.save.empty());	//1 つ目を書いている間は頼まない
+	host.saved(kKey, first, 20, out);
+	CHECK_EQ(out.save.size(), 1u);	//残りを頼む
+	out = {};
+	host.poll(1000, out);
+	auto sent = take(out);
+	CHECK(sent.size() == 1 && sent[0].envelope.seq == first && sent[0].envelope.trace.size() == 2);
+	const auto next = host.record(kKey)->envelope.seq;
+	CHECK_EQ(tree->finish(second, 1100), ChainChange::ok);
+	host.saved(kKey, first, 1100, out);	//古い番号は数えない
+	CHECK(out.frames.empty());
+	host.saved(kKey, next, 1100, out);
+	host.poll(1300, out);
+	sent = take(out);
+	CHECK(sent.size() == 1 && sent[0].envelope.seq == next && sent[0].envelope.trace[0].status == portus::UnitStatus::running);
+}
+
+TEST(chain_host_released, "chain_host: 応答か push を待たなくなった番号を、送った後に知らせる") {
+	ChainHost host;
+	ChainHostOutput out;
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
+	const auto unit = begin(host);
+	host.poll(1000, out);
+	CHECK(out.released.empty());	//pending で答えた番号は、続きを待つ
+	(void)take(out);
+	CHECK(!host.read(kPeer, { "c-81", "1", 0 }, to(1, 13), 1100, out).has_value());
+	CHECK(out.released == std::vector<ChainDestination>{ to(1, 12) });	//届け先が移った
+	(void)take(out);
+	complete(host, unit, 1200, out);
+	CHECK(out.released == std::vector<ChainDestination>{ to(1, 13) });
+}
+
+TEST(chain_host_bounds, "chain_host: 答えを待つ要求・記録・大きさを、呼び出し元ごとに抑える") {
+	ChainHostOptions options;
+	options.max_records_per_service = 2;
+	ChainHost host(options);
+	ChainHostOutput out;
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 1), 0, out)));
+	host.set_writable(1, false, 0, out);
+	for (std::uint32_t id = 2; id <= 4; ++id) CHECK(!host.read(kPeer, { "c-81", "1", 0 }, to(1, id), 1, out).has_value());
+	CHECK(host.read(kPeer, { "c-81", "1", 0 }, to(1, 5), 1, out) == ChainError::busy);
+	CHECK(refused_with(host.accept(kPeer, operation(), context(), kDigest, to(1, 5), 1, out), ChainError::busy));
+	complete(host, begin(host), 2, out);
+	CHECK(started(host.accept(kPeer, operation(), context("c-82"), kDigest, to(2, 1), 3, out)));
+	CHECK(refused_with(host.accept(kPeer, operation(), context("c-83"), kDigest, to(2, 2), 3, out), ChainError::busy));
+	CHECK(started(host.accept(ChainPeer{ "lictor", "" }, operation(), context(), kDigest, to(3, 1), 3, out)));	//ほかの呼び出し元には影響しない
+	CHECK(host.retained_bytes() > 0);	//値の無い単位も数える
+	host.poll(86400000 + 100000, out);
+	CHECK(started(host.accept(kPeer, operation(), context("c-83"), kDigest, to(2, 2), 86500000, out)));
+}
+
+TEST(chain_host_revoke_timer, "chain_host: まとめて送る変化を待っている間に失効しても、時刻が過去に残らない") {
+	ChainHost host;
+	ChainHostOutput out;
+	CHECK(started(host.accept(kUser, operation(), context(), kDigest, to(1, 12), 0, out)));
+	(void)begin(host);
+	host.poll(1000, out);
+	(void)host.tree(kKey)->add("1", running("more"), 1010);
+	host.flush(kKey, 1010, out);
+	CHECK_EQ(host.next_due().value(), 1210);
+	host.revoke_subject("user-1", 1100, out);
+	host.poll(1300, out);
+	CHECK(host.next_due().value() > 1300);
+}
+
+TEST(chain_host_revoked_again, "chain_host: 認証し直した後にまた失効したら、また止める") {
+	bool valid = true;
+	ChainHostOptions options;
+	options.subject_valid = [&](const std::string&) { return valid; };
+	ChainHost host(options);
+	ChainHostOutput out;
+	CHECK(started(host.accept(kUser, operation(), context(), kDigest, to(1, 12), 0, out)));
+	const auto unit = begin(host);
+	host.revoke_all_subjects(10, out);
+	CHECK(!host.read(kUser, { "c-81", "1", 0 }, to(2, 1), 20, out).has_value());
+	auto sent = take(out);
+	CHECK(sent.size() == 1 && sent[0].envelope.trace.size() == 2);
+	valid = false;
+	CHECK_EQ(host.tree(kKey)->set_result(unit, Json::object({ { "secret", 1 } })), ChainChange::ok);
+	host.flush(kKey, 30, out);
+	CHECK(out.frames.empty());
+}
+
+TEST(chain_host_bad_input, "chain_host: 後で読めなくなる宣言・識別・digest を受け付けない") {
+	ChainHost host;
+	ChainHostOutput out;
+	ChainOperation unnamed = operation();
+	unnamed.root_name = "Root Name";
+	CHECK(refused_with(host.accept(kPeer, unnamed, context(), kDigest, to(1, 1), 0, out), ChainError::unavailable));
+	ChainOperation endless = operation();
+	endless.timeout_ms = 0;
+	CHECK(refused_with(host.accept(kPeer, endless, context(), kDigest, to(1, 1), 0, out), ChainError::unavailable));
+	CHECK(refused_with(host.accept(ChainPeer{ "bad name", "" }, operation(), context(), kDigest, to(1, 1), 0, out), ChainError::invalid_argument));
+	CHECK(refused_with(host.accept(ChainPeer{ "concordia", std::string(257, 'u') }, operation(), context(), kDigest, to(1, 1), 0, out), ChainError::invalid_argument));
+	CHECK(refused_with(host.accept(kPeer, operation(), context(), "", to(1, 1), 0, out), ChainError::invalid_argument));
+	CHECK_EQ(host.active(), 0u);
+
+	//受け取れる深さの params なら、必ず比べられる
+	std::string deep = R"({"a":)";
+	for (int i = 0; i < 15; ++i) deep += "[";
+	deep += "1";
+	for (int i = 0; i < 15; ++i) deep += "]";
+	const Json params = Json::parse(deep + "}");
+	CHECK(portus::cbor_encode(params).bytes.has_value());
+	CHECK_EQ(portus::chain_request_digest(1, 1, params).size(), 64u);
+}
+
+TEST(chain_host_many_items, "chain_host: 数の多い結果も、受け手の既定の上限で読める大きさに分ける") {
+	ChainHost host;
+	ChainHostOutput out;
+	CHECK(started(host.accept(kPeer, operation(), context(), kDigest, to(1, 12), 0, out)));
+	auto* tree = host.tree(kKey);
+	CHECK_EQ(tree->start("1", 0), ChainChange::ok);
+	for (int i = 0; i < 8; ++i) {
+		const auto unit = tree->add("1", running("numbers"), 0).unit;
+		Json::Array numbers(16000, Json(1));
+		CHECK_EQ(tree->set_result(unit, Json::object({ { "n", Json(std::move(numbers)) } })), ChainChange::ok);
+		CHECK_EQ(tree->finish(unit, 1), ChainChange::ok);
+	}
+	CHECK_EQ(tree->set_data(Json::object(), 1), ChainChange::ok);
+	CHECK_EQ(tree->finish("1", 1), ChainChange::ok);
+	host.flush(kKey, 1, out);
+	CHECK(out.frames.size() >= 2);
+	CHECK_EQ(take(out).back().envelope.state, ChainState::succeeded);	//take が既定の上限で読む
 }

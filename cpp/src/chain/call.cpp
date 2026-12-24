@@ -3,11 +3,24 @@
 
 #include <algorithm>
 
+#include "portus/cbor.hpp"
+
 namespace portus {
 
 namespace {
 
 constexpr const char* kSubjectRevoked = "subject-revoked";
+
+std::size_t size_of(const std::optional<Json>& value) {
+	if (!value) return 0;
+	CborLimits limits;
+	const auto encoded = cbor_encode(*value, limits);
+	return encoded.bytes ? encoded.bytes->size() : limits.max_bytes;
+}
+
+std::size_t size_of(const ChainUnit& unit) {
+	return size_of(unit.result) + (unit.req ? size_of(std::optional<Json>(unit.req->input)) : 0);
+}
 
 //根の行だけの知らせか。この封筒の seq は、続きを読む番号に使わない
 bool is_revoked_notice(const ChainEnvelope& envelope) {
@@ -29,6 +42,14 @@ const ChainUnit* ChainCall::root() const {
 	return found == units_.end() ? nullptr : &found->second;
 }
 
+//slot の大きさを入れ替える。合計が上限を超えるなら偽
+bool ChainCall::charge(const std::string& slot, std::size_t bytes) {
+	std::size_t& known = sizes_[slot];
+	total_bytes_ = total_bytes_ - known + bytes;
+	known = bytes;
+	return total_bytes_ <= timing_.max_bytes;
+}
+
 ChainCall::Applied ChainCall::apply(const ChainEnvelope& envelope, std::int64_t now_ms) {
 	if (envelope.chain != context_.chain || envelope.call != context_.call) return Applied::other_chain;
 	check_ms_ = (std::max)(finish_ms_, now_ms + timing_.margin_ms);	//答えた後は、終端の期限まで待つ
@@ -43,9 +64,15 @@ ChainCall::Applied ChainCall::apply(const ChainEnvelope& envelope, std::int64_t 
 		if (known != units_.end() && is_terminal(known->second.status)) return Applied::broken;
 		newer.push_back(&row);
 	}
-	for (const ChainUnit* row : newer) units_.insert_or_assign(row->unit, *row);
+	for (const ChainUnit* row : newer) {
+		units_.insert_or_assign(row->unit, *row);
+		if (units_.size() > context_.unit_limit || !charge(row->unit, size_of(*row))) return Applied::broken;
+	}
 	if (!is_revoked_notice(envelope)) read_seq_ = (std::max)(read_seq_, envelope.seq);
-	if (envelope.data && (!finished() || !data_)) data_ = envelope.data;
+	if (envelope.data && (!finished() || !data_)) {
+		data_ = envelope.data;
+		if (!charge(std::string(), size_of(data_))) return Applied::broken;
+	}
 	const bool finishes = ends && !finished();
 	if (ends) state_ = envelope.state;
 	return !newer.empty() || finishes ? Applied::advanced : Applied::nothing_new;
@@ -65,14 +92,14 @@ std::uint32_t ChainInbox::take_id() {
 	return next_id_++;
 }
 
-std::uint32_t ChainInbox::open(const std::shared_ptr<ChainCall>& call) {
+std::uint32_t ChainInbox::open_slot(const std::shared_ptr<ChainCall>& call, bool read) {
 	const std::uint32_t id = take_id();
-	slots_.emplace(id, Slot{ call, false, next_order_++, false });
+	slots_.emplace(id, Slot{ call, read, false, next_order_++, false });
 	return id;
 }
 
 std::uint32_t ChainInbox::open_plain() {
-	return open(nullptr);
+	return open_slot(nullptr, false);
 }
 
 void ChainInbox::close_plain(std::uint32_t request_id) {
@@ -91,34 +118,36 @@ void ChainInbox::release_older(const std::shared_ptr<ChainCall>& call, std::uint
 
 ChainInbox::Received ChainInbox::on_response(std::uint32_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms) {
 	const auto found = slots_.find(request_id);
-	if (found == slots_.end() || found->second.answered || !found->second.call) return { Verdict::broken, nullptr };
+	if (found == slots_.end() || found->second.answered || !found->second.call) return { Verdict::broken, nullptr, false };
 	const auto call = found->second.call;
+	const bool read = found->second.read;
 	const auto applied = call->apply(envelope, now_ms);
-	if (applied == ChainCall::Applied::other_chain || applied == ChainCall::Applied::broken) return { Verdict::broken, call };
+	if (applied == ChainCall::Applied::other_chain || applied == ChainCall::Applied::broken) return { Verdict::broken, call, read };
 	found->second.answered = true;
 	const std::uint64_t order = found->second.order;
 	if (envelope.state != ChainState::pending || found->second.moved) slots_.erase(found);
 	release_older(call, order);
-	return { applied == ChainCall::Applied::advanced ? Verdict::advanced : Verdict::ignored, call };
+	return { applied == ChainCall::Applied::advanced ? Verdict::advanced : Verdict::ignored, call, read };
 }
 
 ChainInbox::Received ChainInbox::on_push(std::uint32_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms) {
 	const auto found = slots_.find(request_id);
-	if (found == slots_.end() || !found->second.answered) return { Verdict::ignored, nullptr };
+	if (found == slots_.end() || !found->second.answered) return { Verdict::ignored, nullptr, false };
 	const auto call = found->second.call;
+	const bool read = found->second.read;
 	const auto applied = call->apply(envelope, now_ms);
-	if (applied == ChainCall::Applied::other_chain) return { Verdict::ignored, call };
-	if (applied == ChainCall::Applied::broken) return { Verdict::broken, call };
+	if (applied == ChainCall::Applied::other_chain) return { Verdict::ignored, call, read };
+	if (applied == ChainCall::Applied::broken) return { Verdict::broken, call, read };
 	if (envelope.state != ChainState::pending) slots_.erase(found);
-	return { applied == ChainCall::Applied::advanced ? Verdict::advanced : Verdict::ignored, call };
+	return { applied == ChainCall::Applied::advanced ? Verdict::advanced : Verdict::ignored, call, read };
 }
 
 ChainInbox::Received ChainInbox::on_error(std::uint32_t request_id) {
 	const auto found = slots_.find(request_id);
-	if (found == slots_.end() || found->second.answered) return { Verdict::broken, nullptr };
-	const auto call = found->second.call;
+	if (found == slots_.end() || found->second.answered) return { Verdict::broken, nullptr, false };
+	const Received received{ Verdict::advanced, found->second.call, found->second.read };
 	slots_.erase(found);
-	return { Verdict::advanced, call };
+	return received;
 }
 
 std::vector<std::shared_ptr<ChainCall>> ChainInbox::on_disconnect() {

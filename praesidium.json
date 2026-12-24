@@ -1546,6 +1546,69 @@
       "includes": ["cpp/include", "cpp/tests"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
       "packages": ["odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/service/link.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/service"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/service/acceptor.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/service"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/service/server.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/service"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/service/server_request.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/service"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/service/dialer.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/service"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/service/client.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/service"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/service/client_plain.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/service"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/tests/service_fixture.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/tests/service_connection_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["lorica", "odeum-openssl-3"]
     }
   ]
 }
