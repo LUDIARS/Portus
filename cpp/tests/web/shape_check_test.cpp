@@ -42,3 +42,26 @@ TEST(shape_url, "形の確かめ: URL は前後の空白と、中の改行を落
 	CHECK_STR(check.web_url(js::Spot(value), "x").as_string(), "https://a.test/x?y");
 	CHECK(check.passed());
 }
+
+TEST(shape_text_trimmed, "形の確かめ: 空白を落とす指定なら、落としてから数える") {
+	js::ShapeChecker check;
+	const Json written("  あ😀い ");
+	CHECK_STR(check.text(js::Spot(written), { .min = 1, .max = 3, .is_trimmed = true }).as_string(), "あ😀い");
+	CHECK(check.passed());
+	const Json blank(" \t");
+	(void)check.text(js::Spot(blank), { .min = 1, .is_trimmed = true });
+	CHECK_STR(Json(check.issues()).dump(),
+		R"([{"origin":"string","code":"too_small","minimum":1,"inclusive":true,"path":[],"message":"Too small: expected string to have >=1 characters"}])");
+}
+
+TEST(shape_own_issue, "形の確かめ: 選択肢の一覧と、呼ぶ側の決まりの間違いも、同じ形で並ぶ") {
+	constexpr std::string_view kKinds[] = { "rss", "apple_top" };
+	js::ShapeChecker check;
+	const Json written = Json::object({ { "kind", 3 }, { "id", "a" } });
+	const js::Spot root(written);
+	(void)check.choice(root.key("kind"), kKinds);
+	check.add({ { "code", "custom" } }, root.key("id"), "duplicate source id");
+	CHECK_STR(Json(check.issues()).dump(),
+		R"([{"code":"invalid_value","values":["rss","apple_top"],"path":["kind"],"message":"Invalid option: expected one of \"rss\"|\"apple_top\""},)"
+		R"({"code":"custom","path":["id"],"message":"duplicate source id"}])");
+}

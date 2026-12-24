@@ -119,8 +119,9 @@ Json ShapeChecker::text(const Spot& at, TextLength length) {
 		if (value && value->is_array()) check_length(value->items().size(), length, "array", "items", at);
 		return {};
 	}
-	check_length(character_count(value->as_string()), length, "string", "characters", at);
-	return *value;
+	const std::string_view text = length.is_trimmed ? portus::ecma_trim(value->as_string()) : std::string_view(value->as_string());
+	check_length(character_count(text), length, "string", "characters", at);
+	return text;
 }
 
 Json ShapeChecker::number(const Spot& at, const NumberRule& rule) {
@@ -163,12 +164,16 @@ Json ShapeChecker::literal(const Spot& at, const Json& only) {
 	return {};
 }
 
-Json ShapeChecker::choice(const Spot& at, std::initializer_list<const char*> options) {
+Json ShapeChecker::choice(const Spot& at, std::initializer_list<std::string_view> options) {
+	return choice(at, std::span(options.begin(), options.size()));
+}
+
+Json ShapeChecker::choice(const Spot& at, std::span<const std::string_view> options) {
 	const Json* const value = at.value();
-	if (value && value->is_string() && std::ranges::any_of(options, [&](const char* option) { return value->as_string() == option; })) return *value;
+	if (value && value->is_string() && std::ranges::any_of(options, [&](std::string_view option) { return value->as_string() == option; })) return *value;
 	Json values = Json::array();
 	std::string shown;
-	for (const char* option : options) {
+	for (const std::string_view option : options) {
 		values.push_back(option);
 		shown += (shown.empty() ? "\"" : "|\"") + std::string(option) + "\"";
 	}

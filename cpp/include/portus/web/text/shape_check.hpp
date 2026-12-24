@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,6 +37,7 @@ private:
 struct TextLength {
 	std::size_t min = 0;
 	std::size_t max = (std::numeric_limits<std::size_t>::max)();
+	bool is_trimmed = false;		//前後の空白を落としてから数え、落とした文字列を返す
 };
 
 struct NumberRule {
@@ -52,19 +54,23 @@ public:
 	portus::Json number(const Spot& at, const NumberRule& rule);
 	portus::Json boolean(const Spot& at);
 	portus::Json literal(const Spot& at, const portus::Json& only);
-	portus::Json choice(const Spot& at, std::initializer_list<const char*> options);
+	portus::Json choice(const Spot& at, std::initializer_list<std::string_view> options);
+	portus::Json choice(const Spot& at, std::span<const std::string_view> options);
 	portus::Json date(const Spot& at);				//"2026-01-02"。暦に無い日は断る
 	portus::Json utc_time(const Spot& at);			//"2026-01-02T03:04:05.678Z"
 	portus::Json web_url(const Spot& at, const char* refusal);		//http(s)。前後の空白と、中の改行とタブは落とす
 	[[nodiscard]] bool object(const Spot& at);
 	[[nodiscard]] bool array(const Spot& at);
 
+	//ここに無い決まりの間違い。issue は "path" と "message" の前に並ぶ項目
+	void add(portus::Json::Object issue, const Spot& at, std::string message);
+
 	[[nodiscard]] bool passed() const { return issues_.empty(); }
+	[[nodiscard]] const portus::Json::Array& issues() const { return issues_; }		//ZodError の issues
 	//ZodError の message
 	[[nodiscard]] std::string message() const;
 
 private:
-	void add(portus::Json::Object issue, const Spot& at, std::string message);
 	void add_wrong_type(const char* expected, const Spot& at);
 	void check_length(std::size_t length, const TextLength& allowed, std::string_view origin, std::string_view unit, const Spot& at);
 
