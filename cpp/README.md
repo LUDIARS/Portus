@@ -32,6 +32,7 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/http_multipart.hpp` | [multipart/form-data](../spec/feature/http-content.md) の解析。部分数・ヘッダ部・値長に上限、Lorica の `input_budget` に計上、ファイルは本文内の範囲 | なし |
 | `portus/stop_signal.hpp` | 停止の合図 (SIGINT / SIGTERM、Windows のコンソール制御) を 1 回だけイベントループへ渡す ([仕様](../spec/feature/http-server-routing.md)) | なし |
 | `portus/ws.hpp` | WebSocket サーバ / クライアント (RFC 6455)。クライアントは[サブプロトコル・追加ヘッダ・接続の期限](../spec/feature/net-cancel-ws-protocol.md)を指定できる | `ws` |
+| `portus/cbor.hpp` `service_frame.hpp` `chain_unit_id.hpp` `chain_message.hpp` | [サービス間通信の核](../spec/feature/service-chain.md)。フレームの分割と組み立て、厳しい CBOR、ステートフルプロセスチェーンのメッセージ。入出力を持たない | なし |
 | `portus/push.hpp` | Web Push 送信 (VAPID + aes128gcm) | `push` |
 | `portus/aws.hpp` | SigV4 署名、S3 PutObject、認証情報チェーン | `aws` |
 | `portus/redis.hpp` | Redis クライアント (RESP2) | `redis` |

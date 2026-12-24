@@ -127,6 +127,9 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | PASETO 鍵配布の要素 / 鍵集合の kid | 64 / 256 (kid は 256 バイトまで) | 取得失敗 (`length_error`) / 入れない |
 | PASETO 公開鍵の定期取得 | 同時に 1 本 | 取得中の周期は飛ばす |
 | PEM | 64KiB | 読み取り失敗 |
+| サービス間通信のフレーム (`length`) | 1MiB (`ServiceFrameReader` の引数) | body を待たずに失敗 (接続を切る) |
+| CBOR の長さ / 値とキーの数 / 入れ子 | 1MiB / 65536 / 16 (`CborLimits`) | 解析失敗 |
+| チェーンの封筒の単位の数 / 深さ | 256 / 8 | 解析失敗 |
 
 ログのメモリは待ち行列の**件数** (8192 件) でだけ抑えている。1 件の `msg` と `fields` の大きさには上限が無く、`Logger::log` は `msg` をそのまま写して積む (呼び出し側は外部入力をそのまま `msg` に入れない)。
 Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出す 1 行の `msg` の上限で、メモリの上限ではない ([仕様](spec/feature/vestigium-augur.md) §1.3)。
@@ -150,6 +153,7 @@ cpp/
   プロトコルと契約 (domain-logic)
   src/http/         message.cpp (ヘッダ解析) / router.cpp / query.cpp / body.cpp / body_limit.cpp / cors.cpp / reply.cpp / fixed_reply.cpp / server.cpp / websocket_upgrade.cpp / cookie_parse.cpp / cookie_serialize.cpp / http_date.cpp / multipart*.cpp / static_files.cpp / static_file_access.cpp (static_file_os_win.cpp / static_file_os_posix.cpp) / static_path.cpp / static_range.cpp / static_mime.cpp (静的配信)
   src/ws/           frame.cpp / handshake.cpp / socket.cpp / server.cpp / client_handshake.cpp / client.cpp
+  src/chain/        cbor_decode.cpp / cbor_encode.cpp / cbor_failure.cpp / service_frame.cpp / service_body.cpp (サービス間のフレーム) / unit_id.cpp / message_names.cpp / message_fields.cpp / message_read.cpp / message_write.cpp (ステートフルプロセスチェーン)
   src/paging/       DB の契約 (db.cpp / db_columns.cpp / db_rejected.cpp) / キーセットのページ読み (keyset.cpp)
   src/paseto/       token.cpp (分解と PAE) / claims.cpp / verify.cpp / key_set.cpp / key_ring.cpp / key_refresher.cpp (定期取得)
 
@@ -163,6 +167,7 @@ cpp/
   src/postgres/     任意ターゲット portus::postgres (libpq): policy.cpp / wire.cpp / connect.cpp / result_copy.cpp / command_outcome.cpp / command_outcome.hpp / connection.cpp / pool_state.cpp / connector_threads.cpp / pool.cpp / transaction.cpp
 
   tests/            自前の最小テスト枠 + モジュールごとのテスト
+  fuzz/             復号器ごとの fuzz のハーネスとコーパス (コーパスは CTest でも流す)
   examples/         最小のサーバ例
 ```
 

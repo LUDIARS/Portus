@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PORTUS_BUILD_TESTS "Build the test runner" ON)
+option(PORTUS_BUILD_FUZZERS "Build the libFuzzer executables (Clang only)" OFF)
 option(PORTUS_BUILD_EXAMPLES "Build the example server" ON)
 # portus::postgres needs libpq. AUTO builds it when libpq is found, ON requires it, OFF skips it.
 set(PORTUS_WITH_POSTGRES "AUTO" CACHE STRING "Build portus::postgres (AUTO, ON or OFF)")
@@ -121,6 +122,16 @@ add_library(portus STATIC
 	src/ws/server.cpp
 	src/ws/client_handshake.cpp
 	src/ws/client.cpp
+	src/chain/cbor_failure.cpp
+	src/chain/cbor_decode.cpp
+	src/chain/cbor_encode.cpp
+	src/chain/service_frame.cpp
+	src/chain/service_body.cpp
+	src/chain/unit_id.cpp
+	src/chain/message_names.cpp
+	src/chain/message_fields.cpp
+	src/chain/message_read.cpp
+	src/chain/message_write.cpp
 	src/redis/resp.cpp
 	src/redis/client.cpp
 	src/mqtt/packet.cpp
@@ -237,6 +248,9 @@ if(PORTUS_BUILD_TESTS)
 		tests/net_test.cpp
 		tests/push_test.cpp
 		tests/aws_test.cpp
+		tests/cbor_test.cpp
+		tests/service_frame_test.cpp
+		tests/chain_message_test.cpp
 	)
 	# augur/contract_runtime.hpp の inline 関数 (mtime_ms・utf8_path) は機能検査マクロで本体が変わる。
 	# libportus (C++23) と同じ実行ファイルへ入れる TU は libportus と同じ標準で読み、定義を 1 つにする (ODR)。
@@ -302,6 +316,22 @@ if(PORTUS_BUILD_TESTS)
 			endif()
 		endif()
 	endif()
+	# 復号器ごとの fuzz のハーネス。コーパスは libFuzzer が無い環境でも全件を流す (AIFormat cpp/RULE_CODE_CPP.md §C3.8)。
+	foreach(fuzz_target IN ITEMS cbor service_frame chain_message)
+		set(fuzz_corpus "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/chain/corpus/${fuzz_target}")
+		add_executable(fuzz_corpus_${fuzz_target} fuzz/replay_main.cpp fuzz/chain/fuzz_${fuzz_target}.cpp)
+		target_link_libraries(fuzz_corpus_${fuzz_target} PRIVATE portus)
+		lorica_harden_target(fuzz_corpus_${fuzz_target})
+		portus_windows_defines(fuzz_corpus_${fuzz_target})
+		add_test(NAME fuzz_corpus_${fuzz_target} COMMAND fuzz_corpus_${fuzz_target} "${fuzz_corpus}")
+		set_tests_properties(fuzz_corpus_${fuzz_target} PROPERTIES LABELS sanitize)
+		if(PORTUS_BUILD_FUZZERS)
+			add_executable(fuzz_${fuzz_target} fuzz/chain/fuzz_${fuzz_target}.cpp)
+			target_link_libraries(fuzz_${fuzz_target} PRIVATE portus)
+			lorica_harden_target(fuzz_${fuzz_target})
+			target_link_options(fuzz_${fuzz_target} PRIVATE -fsanitize=fuzzer)
+		endif()
+	endforeach()
 	# 公開ヘッダ augur/contract_runtime.hpp が C++17 で読めることだけを確かめる。どの実行ファイルにもリンクしない。
 	add_library(portus_augur_cxx17_check OBJECT tests/augur_cxx17_check.cpp)
 	set_target_properties(portus_augur_cxx17_check PROPERTIES CXX_STANDARD 17)
