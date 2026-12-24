@@ -1,4 +1,4 @@
-# C++ 版 (cpp/) のビルドとテスト。Linux はサニタイザ付き、Windows は MSVC で回す。
+# C++ 版 (cpp/) のビルドとテスト。Linux は GCC (サニタイザ付きも) と clang、Windows は MSVC で回す。
 # OpenSSL はランナーが持つもの、Lorica はセットアップ時に用意する。
 name: cpp
 
@@ -23,6 +23,10 @@ jobs:
           - { name: debug, flags: "" }
           - { name: asan-ubsan, flags: "-fsanitize=address,undefined -fno-omit-frame-pointer" }
           - { name: tsan, flags: "-fsanitize=thread -fno-omit-frame-pointer" }
+          - { name: clang, flags: "", cc: clang, cxx: clang++ }
+    env:
+      CC: ${{ matrix.config.cc || 'gcc' }}
+      CXX: ${{ matrix.config.cxx || 'g++' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
