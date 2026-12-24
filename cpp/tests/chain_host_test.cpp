@@ -632,3 +632,25 @@ TEST(chain_host_many_items, "chain_host: 数の多い結果も、受け手の既
 	CHECK(out.frames.size() >= 2);
 	CHECK_EQ(take(out).back().envelope.state, ChainState::succeeded);	//take が既定の上限で読む
 }
+
+TEST(chain_host_answer_only, "chain_host: HTTPS の要求には答えるだけで、WebSocket の届け先を動かさない") {
+	ChainHost host;
+	ChainHostOutput out;
+	ChainDestination https = to(1, 0);
+	https.encoding = portus::ChainEncoding::json;
+	https.answer_only = true;
+	CHECK(started(host.accept(kUser, operation(), context(), kDigest, https, 0, out)));
+	const auto unit = begin(host);
+	host.poll(1000, out);
+	CHECK(out.frames.size() == 1 && out.released == std::vector<ChainDestination>{ https });
+	out = {};
+	CHECK(!host.read(kUser, { "c-81", "1", 0 }, to(2, 7), 1100, out).has_value());	//WebSocket
+	(void)take(out);
+	https.request_id = 1;
+	CHECK(!host.read(kUser, { "c-81", "1", 0 }, https, 1200, out).has_value());	//続きを確かめる GET
+	CHECK_EQ(out.frames.size(), 1u);
+	out = {};
+	complete(host, unit, 1300, out);
+	const auto sent = take(out);
+	CHECK(sent.size() == 1 && sent[0].connection == 2 && sent[0].kind == ServiceFrameKind::push);
+}

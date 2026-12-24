@@ -62,6 +62,7 @@ struct ChainDestination {
 	std::uint64_t connection = 0;	//呼び出し側が付ける、接続ごとに使い回さない番号
 	std::uint32_t request_id = 0;
 	ChainEncoding encoding = ChainEncoding::cbor;
+	bool answer_only = false;	//答えるだけで、push の届け先にしない (HTTPS の要求)。今の届け先も動かさない
 	bool operator==(const ChainDestination&) const = default;
 };
 

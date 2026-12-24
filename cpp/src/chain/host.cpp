@@ -120,10 +120,11 @@ ChainHost::CancelResult ChainHost::cancel(const ChainPeer& peer, const CancelCha
 bool ChainHost::wait_for_answer(Entries::iterator at, const ChainDestination& from, std::int64_t due_ms, std::uint64_t after_seq, ChainHostOutput& out) {
 	Entry& entry = at->second;
 	if (entry.waiting.size() >= kMaxWaiting) return false;
-	clear_target(entry, out);
 	entry.waiting.push_back(Waiting{ from, due_ms, after_seq, entry.subject_lost });
-	entry.target = Target{ from, false, 0, entry.subject_lost };
-	entry.push_due_ms.reset();
+	if (!from.answer_only) {
+		clear_target(entry, out);
+		entry.target = Target{ from, false, 0, entry.subject_lost };
+	}
 	entry.connections.insert(from.connection);
 	by_connection_[from.connection].insert(at->first);
 	return true;

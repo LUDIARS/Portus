@@ -46,7 +46,7 @@
 
 呼ぶ側は、チェーンごとに `ChainCall`、接続ごとに `ChainInbox` を持つ。`ChainInbox::on_disconnect` が返したチェーンと、`check_due` を過ぎたチェーンに `ReadChain` を送る (番号は `open_read` で取る)。`ReadChain` が error で返っても、元の仕事が断られたとは限らない (`Received::read`)。`refuse` で単位を終えず、結果は不明として扱う。
 
-画面からの要求では、HTTPS の応答を送ったらその届け先を `drop_connection` で外し、続きは WebSocket で送られた `ReadChain` を届け先にする。
+画面からの HTTPS の要求は、`ChainDestination::answer_only` を立てて渡す。答えるだけで、push の届け先にならない。続きは WebSocket で届いた `ReadChain` へ push で送る。
 
 ## 木と台帳の、仕様が任せている点
 
