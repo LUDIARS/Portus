@@ -6,29 +6,19 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { repository: LUDIARS/Lorica, ref: 6a7af5db471e7fcbcffed4b769e7ca7f6ea7cf5b, path: .ci/lorica, persist-credentials: false }
-      - run: |
-          cmake -S .ci/lorica -B lorica-build
-          cmake --build lorica-build --config Release
-          cmake --install lorica-build --config Release --prefix "${{ runner.temp }}/lorica"
-          cmake -S cpp -B build -DPORTUS_BUILD_TESTS=OFF "-DCMAKE_PREFIX_PATH=${{ runner.temp }}/lorica"
-          cmake --build build --config Release --target probe
-      - name: forget roots, then fetch
-        shell: pwsh
+      - shell: cmd
         run: |
-          function Root($h) {
-            $t = [Net.Sockets.TcpClient]::new($h, 443); $s = [Net.Security.SslStream]::new($t.GetStream(), $false, { $true })
-            $s.AuthenticateAsClient($h); $c = [Security.Cryptography.X509Certificates.X509Certificate2]::new($s.RemoteCertificate)
-            $ch = [Security.Cryptography.X509Certificates.X509Chain]::new(); $ch.ChainPolicy.RevocationMode = 'NoCheck'; [void]$ch.Build($c)
-            $r = $ch.ChainElements[$ch.ChainElements.Count - 1].Certificate; $t.Close(); $r
-          }
-          $hosts = 'example.com', 'www.iana.org', 'letsencrypt.org', 'github.com'
-          $roots = $hosts | ForEach-Object { $r = Root $_; "$_ -> $($r.Subject)" | Out-Host; $r.Thumbprint } | Sort-Object -Unique
-          function Forget { foreach ($t in $roots) { foreach ($s in 'LocalMachine\Root', 'LocalMachine\AuthRoot', 'CurrentUser\Root', 'CurrentUser\AuthRoot') { if (Test-Path "Cert:\$s\$t") { Remove-Item "Cert:\$s\$t" -Force -ErrorAction Continue } } } }
-          Forget
-          foreach ($t in $roots) { "$t in store: $(Test-Path "Cert:\LocalMachine\Root\$t")" }
-          $exe = (Get-ChildItem build -Recurse -Filter probe.exe)[0].FullName
-          & $exe @hosts
-          'second run'; & $exe example.com
-          'must fail'; & $exe expired.badssl.com wrong.host.badssl.com untrusted-root.badssl.com self-signed.badssl.com incomplete-chain.badssl.com
+          for /f "usebackq tokens=*" %%i in (`"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cl /std:c++20 /EHsc .ev\diag.cpp /Fe:diag.exe
+      - shell: pwsh
+        run: |
+          'q' | & 'C:\Program Files\Git\usr\bin\openssl.exe' s_client -connect example.com:443 -servername example.com -showcerts 2>$null | Out-File -Encoding ascii chain.pem
+          reg query HKLM\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot
+          reg query HKLM\SOFTWARE\Microsoft\SystemCertificates\AuthRoot\AutoUpdate
+          "env: $env:SSL_CERT_FILE"; openssl version -d
+          function Have { foreach ($s in 'LocalMachine\Root','LocalMachine\AuthRoot','CurrentUser\Root','CurrentUser\AuthRoot','LocalMachine\Disallowed') { "$s : $((Get-ChildItem Cert:\$s | Where-Object Subject -match 'SSL.com TLS ECC|AAA Cert').Subject -join ' / ')" } }
+          function Forget { foreach ($s in 'LocalMachine\Root','LocalMachine\AuthRoot','CurrentUser\Root','CurrentUser\AuthRoot') { Get-ChildItem Cert:\$s | Where-Object Subject -match 'SSL.com TLS ECC' | Remove-Item -Force } }
+          '== start'; Have
+          foreach ($f in '2000', '0', '2000', '4', '80002000') { "== flags $f"; Forget; ./diag.exe chain.pem $f; Have }
+          '== certutil'; Forget; certutil -generateSSTFromWU roots.sst | Select-Object -Last 3
+          ./diag.exe chain.pem 2000
