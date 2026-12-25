@@ -28,6 +28,10 @@
     { "glob": "src/hot/**", "layer": "infrastructure" },
     { "glob": "src/log/**", "layer": "infrastructure" },
 
+    { "glob": "cpp/src/web/**", "layer": "application" },
+    { "glob": "cpp/include/portus/web/**", "layer": "application" },
+    { "glob": "cpp/tools/web/**", "layer": "infrastructure" },
+
     { "glob": "cpp/src/http/**", "layer": "domain-logic" },
     { "glob": "cpp/src/ws/**", "layer": "domain-logic" },
     { "glob": "cpp/src/chain/**", "layer": "domain-logic" },

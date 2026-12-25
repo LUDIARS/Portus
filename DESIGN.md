@@ -164,6 +164,7 @@ cpp/
   src/push/         vapid.cpp / encrypt.cpp (aes128gcm) / endpoint.cpp (送信先の許可判定) / send.cpp
   src/aws/          sigv4.cpp / credentials.cpp / s3.cpp
   src/ai/           openai.cpp / anthropic.cpp / gemini.cpp / notion.cpp
+  src/web/          任意ターゲット portus::web (外のページを読む側): net/ (公開の取得と URL) / charset/ / xml/ / text/ (JS と同じ文字列の処理)
   src/postgres/     任意ターゲット portus::postgres (libpq): policy.cpp / wire.cpp / connect.cpp / result_copy.cpp / command_outcome.cpp / command_outcome.hpp / connection.cpp / pool_state.cpp / connector_threads.cpp / pool.cpp / transaction.cpp
 
   tests/            自前の最小テスト枠 + モジュールごとのテスト
