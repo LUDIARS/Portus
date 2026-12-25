@@ -25,7 +25,7 @@ jobs:
           $exe = (Get-ChildItem build -Recurse -Filter probe.exe)[0].FullName
           $env:SSL_CERT_FILE = 'none'; $env:SSL_CERT_DIR = 'none'
           function Have { foreach ($s in 'LocalMachine\Root','LocalMachine\AuthRoot','CurrentUser\Root') { "$s : $((Get-ChildItem Cert:\$s | Where-Object Subject -match 'SSL.com TLS ECC|AAA Cert').Subject -join ' / ')" } }
-          function Forget { foreach ($s in 'LocalMachine\AuthRoot','LocalMachine\Root') { Get-ChildItem Cert:\$s | Where-Object Subject -match 'SSL.com TLS ECC|ISRG|GlobalSign|Sectigo|USERTrust|AAA Cert|DigiCert' | Remove-Item -Force -ErrorAction SilentlyContinue } }
+          function Forget { foreach ($c in Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -match 'SSL.com TLS ECC|Sectigo|USERTrust|ISRG|GlobalSign') { foreach ($s in 'AuthRoot','Root') { certutil -delstore $s $c.Thumbprint | Out-Null; certutil -user -delstore $s $c.Thumbprint | Out-Null } } }
           '== auto update off (runner default)'; Forget; & $exe example.com
           # 普通の PC と同じ、取り寄せる設定に戻す (この使い捨ての VM だけ)
           Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot DisableRootAutoUpdate 0
