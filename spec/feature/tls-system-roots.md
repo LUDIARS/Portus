@@ -1,6 +1,6 @@
 # OS が信頼する認証局
 
-`https` の取得 (`portus/http_client.hpp`、`portus/web/`) と `wss` の接続で、相手の証明書を OS が信頼する認証局で確かめる。CA のファイルを渡したときは、そのファイルだけを使う。
+`https` の取得 (`portus/net.hpp`、`portus/web/`) と `wss` の接続で、相手の証明書を OS が信頼する認証局で確かめる。CA のファイルを渡したときは、そのファイルだけを使う。
 
 ## 口
 
