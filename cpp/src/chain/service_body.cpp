@@ -10,10 +10,11 @@ namespace portus {
 
 using service_detail::put_big_endian;
 using service_detail::reader_of;
+using service_detail::kMaxErrorMessageBytes;
+using service_detail::truncate_text;
 
 namespace {
 
-constexpr std::size_t kMaxErrorMessageBytes = 1024;
 constexpr std::string_view kEmptyCborArray = "\x80";
 
 //u16 の長さと、その後ろの bytes 列。body の中を指す
@@ -23,14 +24,6 @@ std::optional<std::string_view> take_prefixed(lorica::byte_reader& reader, std::
 	const std::size_t start = reader.offset();
 	if (!reader.skip(*size)) return std::nullopt;
 	return body.substr(start, *size);
-}
-
-//UTF-8 の文字の途中で切らない
-std::string_view truncate_text(std::string_view text, std::size_t most) {
-	if (text.size() <= most) return text;
-	std::size_t end = most;
-	while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
-	return text.substr(0, end);
 }
 
 }

@@ -4,7 +4,7 @@
 
 ## 範囲
 
-入出力を持たない部品だけを置く。TCP と TLS、イベントループとの接続は含まない。Portus のイベントループの上でも、Boost.Asio の上 (Lapilli) でも同じ部品を使えるようにするためである。
+入出力を持たない部品だけを置く。サービス間の接続 (共有メモリと wss) は Celeritas が、この部品を使って持つ。
 
 | ヘッダ | 中身 |
 |---|---|
@@ -15,9 +15,10 @@
 | `portus/chain_tree.hpp` | 呼ばれた側が持つ木 1 つ。単位の追加と開始、終わり方の伝わり、取消・期限・失効、相手の行の写し |
 | `portus/chain_host.hpp` | 呼ばれた側の受付台帳。同じ要求の識別、規定時間での応答、push、`ReadChain`、`CancelChain`、保持、`durable` の記録 |
 | `portus/chain_envelope_split.hpp` | 封筒を、フレームに収まる大きさに分ける |
+| `portus/chain_json.hpp` | 画面 (HTTPS と WebSocket) と、一回の仕事で終わる子プロセスへ JSON で運ぶ形 |
 | `portus/chain_call.hpp` | 呼ぶ側。封筒の重ね合わせ、確かめる時刻、`requestId` をいつ使い終わるか |
 
-画面との間は、同じ型を JSON の文字列にして運ぶ (`to_json(...).dump()` と `Json::parse`)。
+正本は、画面と子プロセスについては [`protocol/chain-carriage.md`](https://github.com/LUDIARS/AIFormat/blob/main/protocol/chain-carriage.md)。
 
 ## 仕様が任せている点
 
@@ -48,7 +49,16 @@
 
 1 本の接続の両端が呼び合うときは、どちらの端も `ChainHost` と `ChainInbox` を 1 つずつ持ち、届いたフレームを `service_frame_side` で振り分ける。`requestId` は要求を出した側ごとの番号なので、両端で同じ値になってよい。呼ばれた側が、同じチェーンの続きとして同じ接続で呼び返してもよい。チェーンでない答え (`CancelChain` など) は、`ChainInbox::waits_for` で解析の前に見分ける。
 
-画面からの HTTPS の要求は、`ChainDestination::answer_only` を立てて渡す。答えるだけで、push の届け先にならない。続きは WebSocket で届いた `ReadChain` へ push で送る。
+## 画面と子プロセスでの使い方
+
+どちらも `ChainDestination::encoding` を `json` にし、`ChainHostOptions::max_body_bytes` を `kChainJsonMaxEnvelopeBytes` 以下にする。認証と `Origin` の確認は、読む前に呼び出し側が行う。
+
+- **HTTPS**: 始める要求は `parse_chain_start`、続きの読み取りと取消は `parse_chain_http_read` と `parse_chain_http_cancel` で読む。`ChainDestination::answer_only` を立てて渡すので、答えるだけで push の届け先にならない。答えは `chain_http_answer`、断るときは `chain_http_refusal` で作る。
+- **WebSocket**: `parse_chain_screen_message` の結果が `other` なら、相乗りしているほかの用途へ渡す。`broken` なら接続を切る。`refused` には `chain_screen_error` で答える。`ReadChain` の届け先には、メッセージの `requestId` を入れる。応答か push を待っている番号と重なったら、接続を切る (使い終わりは `ChainHostOutput::released`)。
+- **子プロセス**: `ChainLineReader` で行に分け、最初の一行を `parse_chain_start`、後の行を `parse_chain_line_cancel` で読む。`ChainHostOutput::frames` を `chain_line` で書く。標準出力をテキストで開いていて改行が CRLF になっても、読む側は受ける。
+- **起動する側**: `chain_line_start` を書き、届いた行を `parse_chain_line` で読んで `ChainCall::apply` に渡す。終端の封筒の前に子プロセスが終わったら、終了コードによらず、呼び出しの単位を `failed` (`interrupted`、`effect` は `unknown`) にする。
+
+JSON は CBOR と同じ範囲だけを受ける。二度出る key は、エスケープで書かれていても拒否する。
 
 ## 木と台帳の、仕様が任せている点
 
@@ -56,7 +66,7 @@
 - 呼び出しの単位を、呼ぶ側が先に終わらせたとき (`fail`、`refuse`、`confirm_cancelled`) も、相手の残りの行を次と同じように閉じる。
 - 失敗した親の `effect` は、子と自分の `effect` をまとめる。同じなら同じ値、`unknown` があれば `unknown`、混ざれば `partial`。`effect` を書かずに成功した単位は、`read_only` の操作なら `none`、そうでなければ `unknown` と数える。
 - 自分の分が失敗した親は、まだ始めていない子を `skipped` にする。動いている子は待つ。
-- 値 1 つの大きさを body の上限の 1/4・約 16000 項目・入れ子 12 までにし、行 1 つと `data` が必ず 1 つのフレームに収まり、受け手の既定の上限で読めるようにする。画面へ送る JSON では、エスケープで長くなった行が 1 つだけで上限を超えることがある。
+- 値 1 つの大きさを body の上限の 1/4・約 16000 項目・入れ子 12 までにし、行 1 つと `data` が必ず 1 つのフレームに収まり、受け手の既定の上限で読めるようにする。JSON で運ぶときは、エスケープで長くなった行が 1 つだけで上限を超えることがある。
 - 開始や追加だけの変化は 200ms まとめて送る。
 - 保持している結果の合計が上限を超えたら、`retainMs` を守るために古いものを捨てず、新しい受付を `CHAIN_BUSY` で断る。
 - 失効の前に終わっていて、まだ答えていなかった要求には、`CHAIN_UNAUTHENTICATED` を返す。`pending` で答えた後なら何も送らないので、呼ぶ側は待つ時刻を過ぎてから、認証し直して `ReadChain` で読む。
@@ -76,5 +86,6 @@
 - C-6 無作為な進行・切断・送信待ち・分割・取消・期限の後、呼ぶ側と呼ばれた側の木が一致する (`chain_random_test`)
 - C-7 1 本の接続の両端が、同じ番号で呼び合い、同じチェーンの中で呼び返しても混ざらない (`chain_duplex_test`)
 - C-8 `status_only` の操作の記録に、`result`・`data`・`req.input`・`key` の中身が入らず、再起動の後も同じ要求を実行しない (`chain_status_only_test`)
+- C-9 画面が HTTPS で始めて WebSocket で続きを受け、子プロセスが一行ずつ書いた封筒を起動した側が重ねる。CBOR で運べない値、知らない `chain.` の種別、上限を超える行を拒否する (`chain_json_test`)
 
 復号の入口ごとに fuzz のハーネス (`cpp/fuzz/chain/`) を置く。コーパスは CTest の `fuzz_corpus_*` が全件流す。libFuzzer で回すときは clang で `-DPORTUS_BUILD_FUZZERS=ON -DCMAKE_CXX_FLAGS="-fsanitize=fuzzer-no-link,address,undefined"` を付け、`fuzz_cbor` などを実行する。

@@ -1,0 +1,2 @@
+{"type":"cancel","cancelId":"x","reason":"a"}
+{"type":"error","code":"A","retryable":false,"message":"m"}

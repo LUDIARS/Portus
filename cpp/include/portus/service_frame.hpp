@@ -11,7 +11,7 @@
 
 namespace portus {
 
-inline constexpr std::string_view kServiceAlpn = "ludiars-service/2";
+inline constexpr std::string_view kServiceAlpn = "ludiars-service/3";	//両端が要求を出せる版。1 と 2 とはつながらない
 inline constexpr std::size_t kServiceFrameMinLength = 5;					//kind と requestId の分
 inline constexpr std::size_t kServiceFrameHeaderBytes = 4 + kServiceFrameMinLength;
 inline constexpr std::size_t kServiceFrameDefaultMaxLength = 1024 * 1024;	//length の上限の既定
