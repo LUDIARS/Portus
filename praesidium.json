@@ -1527,6 +1527,20 @@
       "packages": ["odeum-openssl-3"]
     },
     {
+      "file": "cpp/src/core/tls_roots.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/core"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/core/tls_roots_win.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/core"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["odeum-openssl-3"]
+    },
+    {
       "file": "cpp/tests/tls_test.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/tests"],
@@ -1542,6 +1556,13 @@
     },
     {
       "file": "cpp/tests/tls_mutual_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/tests/tls_roots_test.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/tests"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],

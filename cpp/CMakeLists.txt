@@ -52,6 +52,8 @@ add_library(portus STATIC
 	src/core/tls_client.cpp
 	src/core/tls_identity.cpp
 	src/core/tls_mutual.cpp
+	src/core/tls_roots.cpp
+	src/core/tls_roots_${portus_os}.cpp
 	src/core/util.cpp
 	src/core/url.cpp
 	src/core/json.cpp
@@ -175,7 +177,7 @@ target_link_libraries(portus PUBLIC OpenSSL::SSL OpenSSL::Crypto Threads::Thread
 lorica_harden_target(portus)
 portus_windows_defines(portus)
 if(WIN32)
-	target_link_libraries(portus PUBLIC ws2_32)
+	target_link_libraries(portus PUBLIC ws2_32 crypt32)
 endif()
 
 if(MSVC)
@@ -307,6 +309,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/tls_test.cpp
 		tests/tls_certificate.cpp
 		tests/tls_mutual_test.cpp
+		tests/tls_roots_test.cpp
 		tests/http_routing_test.cpp
 		tests/server_options_test.cpp
 		tests/server_drain_test.cpp

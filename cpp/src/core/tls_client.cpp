@@ -8,29 +8,20 @@
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
 
+#include "portus/tls_roots.hpp"
+
 namespace portus {
 
 namespace {
-
-//既定の CA。Linux などは OS の CA ファイル / ディレクトリ (SSL_CERT_FILE / SSL_CERT_DIR で差し替え可)
-int load_default_ca(SSL_CTX* ctx) {
-	if (SSL_CTX_set_default_verify_paths(ctx) != 1) return 0;
-#if defined(_WIN32) && OPENSSL_VERSION_NUMBER >= 0x30200000L
-	//Windows の既定パスはビルド時の OPENSSLDIR (たいてい存在しない) を指すだけで、OS の証明書ストアは見ない。
-	//  そのままだと公開サーバへの https がすべて検証失敗になるので、OpenSSL 3.2 からの Windows ストア (ROOT) を足す
-	if (SSL_CTX_load_verify_store(ctx, "org.openssl.winstore://") != 1) return 0;
-#endif
-	return 1;
-}
 
 std::shared_ptr<SSL_CTX> new_context(const std::string& ca_file) {
 	std::shared_ptr<SSL_CTX> ctx(SSL_CTX_new(TLS_client_method()), SSL_CTX_free);
 	if (!ctx) throw std::runtime_error("tls: cannot create context");
 	SSL_CTX_set_min_proto_version(ctx.get(), TLS1_2_VERSION);
 	SSL_CTX_set_verify(ctx.get(), SSL_VERIFY_PEER, nullptr);
-	const int ok = ca_file.empty() ? load_default_ca(ctx.get()) : SSL_CTX_load_verify_locations(ctx.get(), ca_file.c_str(), nullptr);
+	const bool loaded = ca_file.empty() ? tls_trust_system_roots(ctx.get()) : SSL_CTX_load_verify_locations(ctx.get(), ca_file.c_str(), nullptr) == 1;
 	ERR_clear_error();
-	if (ok != 1) throw std::runtime_error("tls: cannot load CA certificates");
+	if (!loaded) throw std::runtime_error("tls: cannot load CA certificates");
 	return ctx;
 }
 
