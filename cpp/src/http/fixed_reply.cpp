@@ -31,6 +31,10 @@ Reply default_internal_error() {
 	return text("internal error.", 500);
 }
 
+Reply default_server_busy() {
+	return text("server busy.", 503);
+}
+
 Reply build_fixed_reply(const HeadReplyBuilder& build, const RequestHead& head, Reply fallback, const Logger& log, std::string_view hook) {
 	if (!build) return fallback;
 	std::string what;

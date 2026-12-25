@@ -204,7 +204,7 @@ struct HttpServerOptions {
 	std::size_t max_header_bytes = 16 * 1024;	//超えたら 431
 	std::size_t max_connections = 1024;			//超えた接続は受けてすぐ閉じる
 	std::size_t worker_threads = 4;				//ハンドラを動かすスレッド数。0 ならループスレッドで直接動かす (ブロックしないハンドラだけの構成向け)
-	std::size_t max_pending = 1024;				//ワーカー待ちの上限。溢れたら 503
+	std::size_t max_pending = 1024;				//ワーカー待ちの上限。溢れたら 503 (応答は server_busy で替えられる)
 	int request_timeout_ms = 30000;				//要求を受け切るまでの上限 (遅延送信で接続を占有されない)
 	int keep_alive_timeout_ms = 5000;			//応答後、次の要求を待つ時間
 	int write_timeout_ms = 30000;				//応答の送信がまったく進まないまま待つ上限 (読まない相手に接続を占有されない)
@@ -237,6 +237,9 @@ struct HttpServerOptions {
 	//ハンドラ・受付判定の例外と、応答ヘッダの不正に返す応答 (既定 500 "internal error.")
 	//  ワーカーとイベントループのどちらのスレッドからも呼ばれる。状態を持たない関数にする
 	HeadReplyBuilder internal_error;
+	//ワーカー待ちが max_pending を超えたときに返す応答 (既定 503 "server busy.")。呼ぶ側が読める JSON や Retry-After を返すためのもの
+	//  混んでいる最中にイベントループで呼ぶので、すぐ返る関数にする。ハンドラはまだ動いていない
+	HeadReplyBuilder server_busy;
 
 	//設定すると全応答 (404・413・500・拒否を含む) に CORS の見出しを付け、表にあるパスへの OPTIONS に 204 で答える
 	//  OPTIONS を明示した行が一致すれば、その行が先に使われる

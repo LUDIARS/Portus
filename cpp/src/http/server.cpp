@@ -532,7 +532,7 @@ struct HttpServer::Impl : std::enable_shared_from_this<HttpServer::Impl> {
 				if (c && self->respond(c, std::move(*reply), handler)) self->process(c);
 			});
 		});
-		if (!queued) return respond(conn, text("server busy.", 503), handler);
+		if (!queued) return respond(conn, detail::build_fixed_reply(options.server_busy, conn->head, detail::default_server_busy(), log, "server_busy"), handler);
 		return false;
 	}
 

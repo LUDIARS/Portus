@@ -83,10 +83,12 @@ Node の GPS チェックイン (`checkin.md` §2.3: `requireAuth` 401 → レ�
 | `not_found` | 404 `not found.` | 表に一致しない要求。イベントループ。ミドルウェアは通らない |
 | `body_too_large` | 413 `payload too large.` | 全体またはルートの上限を超えた要求 (ルートの差し替えが優先)。イベントループ |
 | `internal_error` | 500 `internal error.` | ハンドラ・受付判定の例外、ハンドラの応答ヘッダの不正。ワーカーとイベントループの両方から呼ばれるので状態を持たない関数にする |
+| `server_busy` | 503 `server busy.` | 表に一致した要求で、ワーカー待ちが `max_pending` を超えたとき。イベントループ。ミドルウェアとハンドラは通らない |
 
-- 差し替えが例外を投げたとき、または送れない見出し (名前が token でない・値に改行など) を入れたときは `reply builder failed` (`hook`・`err`) をエラーログに残し、**その差し替えの既定の応答** に戻す (`not_found` は 404 `not found.`、`body_too_large` は 413 `payload too large.`、`internal_error` は 500 `internal error.`)。内部エラーの応答には替えない。
+- 差し替えが例外を投げたとき、または送れない見出し (名前が token でない・値に改行など) を入れたときは `reply builder failed` (`hook`・`err`) をエラーログに残し、**その差し替えの既定の応答** に戻す (`not_found` は 404 `not found.`、`body_too_large` は 413 `payload too large.`、`internal_error` は 500 `internal error.`、`server_busy` は 503 `server busy.`)。内部エラーの応答には替えない。
 - ハンドラの応答の見出しが不正なときは `internal_error` の応答にする (上の検査を通った応答なので、その見出しは送れる)。
 - `not_found` は応答の形を変えるだけで、別のルートを呼ばない (D-3)。Aedilis は `/api/` 始まりに `{"error":"not_found"}`、他に 404 の本文を返す。
+- `server_busy` は、呼ぶ側が決まった形の JSON だけを読むサービスのためにある。`retry-after` も付けられる。応答の後も接続は続ける。停止中の WebSocket の切り替えを断る 503 (`server shutting down.`) には使わない。
 - 未一致の要求の本文は溜めずに読み捨ててから応答し、接続を続ける (従来は全体の上限まで溜めてから 404 を返していた。応答と接続の扱いは同じ)。
 
 ### 要求の情報 (`RequestContext`)
@@ -216,7 +218,7 @@ log.flush();
 `cpp/tests/` に追加し、`portus_tests` に登録した。実行は人間の許可を得てから行う (この変更ではビルドまで確認)。
 
 - `http_routing_test.cpp`: strict の区別 (末尾スラッシュ・空の区切り・`/`・変数と空の区切り)、既定の動作の維持、HEAD を GET の行で受ける順序、`{name:*}` (空の残り・受け取ったままの値・`%2F` と不正な `%` 列を残りでは受ける・固定の区切りと変数は復号して比べる・GLab の名前空間・途中に置いたときの例外・strict)、`has_path`、`RouteDef` の補助、`first_query_value` の先勝ちと復号、`Headers::combined`
-- `server_options_test.cpp`: 実ソケットで strict と HEAD (`content-length` と本文なし)、`target` と `query_first`、ルートごとの本文上限 (本文を送らずに大きな `Content-Length` だけ送ってもすぐ 413、ルートとサーバーの差し替え、上限の無いルートは `max_body_bytes`)、経路に書ける最大値 (`max_route_body_bytes` まで上げた経路だけが大きな本文を受ける、GET・未一致は既定の上限、GET の本文を読み捨てて次の要求へ進む、最大値を超える経路・最大値が既定より小さい設定の例外、`set_routes` の例外で前の表のまま)、受付判定 (本文前の 401 と接続の close、`ctx.state` の引き継ぎ、例外の 500、未一致には呼ばない)、受付判定と本文上限の順 (上限を超える資格なしの要求が 401、上限を超える要求も流量制限に数えて 429)、`without_body_merge`、`not_found` (ミドルウェアを通らない、本文を読み捨てて接続を続ける)、`internal_error` (壊れた差し替えは既定に戻す)、差し替えの見出しの不正 (`not_found` は 404・`body_too_large` は 413 の既定に戻す)、CORS (全応答の `Allow-Origin`、preflight の見出し、要素数の上限、表に無いパスの 404、`OPTIONS` の行の優先、固定 Origin の `Vary`、不正な設定)、`watch_client_close` の切断、既定でのサーバー停止時の切断の印、`"0.0.0.0"` と `"::"` (IPv6 が無ければ飛ばす)
+- `server_options_test.cpp`: 実ソケットで strict と HEAD (`content-length` と本文なし)、`target` と `query_first`、ルートごとの本文上限 (本文を送らずに大きな `Content-Length` だけ送ってもすぐ 413、ルートとサーバーの差し替え、上限の無いルートは `max_body_bytes`)、経路に書ける最大値 (`max_route_body_bytes` まで上げた経路だけが大きな本文を受ける、GET・未一致は既定の上限、GET の本文を読み捨てて次の要求へ進む、最大値を超える経路・最大値が既定より小さい設定の例外、`set_routes` の例外で前の表のまま)、受付判定 (本文前の 401 と接続の close、`ctx.state` の引き継ぎ、例外の 500、未一致には呼ばない)、受付判定と本文上限の順 (上限を超える資格なしの要求が 401、上限を超える要求も流量制限に数えて 429)、`without_body_merge`、`not_found` (ミドルウェアを通らない、本文を読み捨てて接続を続ける)、`internal_error` (壊れた差し替えは既定に戻す)、差し替えの見出しの不正 (`not_found` は 404・`body_too_large` は 413 の既定に戻す)、`server_busy` (JSON と `retry-after`、CORS の見出し、ミドルウェアとハンドラを通らない、接続を続ける、壊れた差し替えは 503 の既定に戻す)、CORS (全応答の `Allow-Origin`、preflight の見出し、要素数の上限、表に無いパスの 404、`OPTIONS` の行の優先、固定 Origin の `Vary`、不正な設定)、`watch_client_close` の切断、既定でのサーバー停止時の切断の印、`"0.0.0.0"` と `"::"` (IPv6 が無ければ飛ばす)
 - `server_drain_test.cpp`: 待機中の接続をすぐ閉じる、新しい接続を受けない、処理中の応答を `connection: close` で送り切る、期限で残りを閉じて応答を送らない、2 回目・`close` 後の drain、WebSocket に 1001 を送り閉じる手順が終わるまで終えない、close に応じない WebSocket を期限で閉じる、drain 中の切り替え要求の 503
 - `stop_signal_test.cpp`: `request_stop` を 1 回だけループスレッドで渡す、2 つ目の生成の例外、破棄後に積まれていた `on_stop` を呼ばない、別スレッドからの破棄が実行中の `on_stop` を待つ、POSIX の `SIGTERM` と破棄後のハンドラの復元
 - POSIX のシグナルハンドラと破棄が競合する場合 (他のスレッドで実行中のハンドラ) は、決まった順で起こせないためテストを置いていない。順序の根拠は上の「停止の合図」に記す。
