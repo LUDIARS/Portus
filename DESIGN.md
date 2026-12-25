@@ -130,6 +130,7 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | サービス間通信のフレーム (`length`) | 1MiB (`ServiceFrameReader` の引数) | body を待たずに失敗 (接続を切る) |
 | CBOR の長さ / 値とキーの数 / 入れ子 | 1MiB / 65536 / 16 (`CborLimits`) | 解析失敗 |
 | チェーンの封筒の単位の数 / 深さ | 256 / 8 | 解析失敗 |
+| 相互認証の TLS で相手が示す証明書 | 32KiB | ハンドシェイクの失敗 |
 | 呼ばれた側の同時に進めるチェーン / 識別の記録 (全体 / 呼び出し元ごと) | 1024 / 256、65536 / 16384 (`ChainHostOptions`) | `CHAIN_BUSY` で断る |
 | 1 つのチェーンの、まだ答えていない要求 | 4 | `CHAIN_BUSY` で断る |
 | チェーンが持つ値 (1 つ / 1 チェーン) | body の上限の 1/4・入れ子 12 / 4MiB (`ChainHostOptions`) | 値を入れない (`too_large`) |
