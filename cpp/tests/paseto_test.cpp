@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
 #include <thread>
@@ -207,7 +208,7 @@ TEST(paseto_open_rejects, "PASETO: 別の鍵・改ざん・前置き違い・区
 	CHECK(paseto_v4_public_open(t1, vector_key(), {}, t1.size()));
 }
 
-TEST(paseto_claim_rules, "PASETO claim: 型・aud・iat・nbf・exp を npm paseto と同じ境界 (許容誤差 0) で検査する") {
+TEST(paseto_claim_rules, "PASETO claim: 型・aud・iat・nbf・exp を npm paseto と同じ境界で検査し、iat と nbf だけは時計のずれを許す") {
 	using S = PasetoClaimStatus;
 	PasetoClaimOptions options;
 	options.now_ms = kNow;
@@ -229,20 +230,29 @@ TEST(paseto_claim_rules, "PASETO claim: 型・aud・iat・nbf・exp を npm pase
 	options.audience.reset();
 
 	CHECK(check(Json::object({ { "iat", iso_time(kNow) } })) == S::ok);
-	CHECK(check(Json::object({ { "iat", iso_time(kNow + 1) } })) == S::issued_in_future);
+	CHECK(check(Json::object({ { "iat", iso_time(kNow + 1) } })) == S::ok);
+	CHECK(check(Json::object({ { "iat", iso_time(kNow + kPasetoMaxFutureSkewMs) } })) == S::ok);
+	CHECK(check(Json::object({ { "iat", iso_time(kNow + kPasetoMaxFutureSkewMs + 1) } })) == S::issued_in_future);
 	CHECK(check(Json::object({ { "iat", 1796906096 } })) == S::malformed_claim);
 	CHECK(check(Json::object({ { "iat", "yesterday" } })) == S::malformed_claim);
 	CHECK(check(Json::object({ { "iat", "1970-01-01T00:00:00Z" } })) == S::malformed_claim);	//getTime() が 0 は不正
 	CHECK(check(Json::object({ { "iat", "2026-12-10T12:34:56" } })) == S::malformed_claim);	//地方時は受けない
 
 	CHECK(check(Json::object({ { "nbf", iso_time(kNow) } })) == S::ok);
-	CHECK(check(Json::object({ { "nbf", iso_time(kNow + 1) } })) == S::not_yet_active);
+	CHECK(check(Json::object({ { "nbf", iso_time(kNow + kPasetoMaxFutureSkewMs) } })) == S::ok);
+	CHECK(check(Json::object({ { "nbf", iso_time(kNow + kPasetoMaxFutureSkewMs + 1) } })) == S::not_yet_active);
 
 	CHECK(check(Json::object({ { "exp", iso_time(kNow + 1) } })) == S::ok);
 	CHECK(check(Json::object({ { "exp", iso_time(kNow) } })) == S::expired);
 	CHECK(check(Json::object({ { "exp", iso_time(kNow - 1) } })) == S::expired);
 	CHECK(check(Json::object({ { "exp", "2026-12-10T21:34:56.790+09:00" } })) == S::ok);
 	CHECK(check(Json::object({ { "exp", nullptr } })) == S::malformed_claim);
+	//iat が許す幅の中で先にあっても、exp の判定は変わらない
+	CHECK(check(Json::object({ { "iat", iso_time(kNow + 1) }, { "exp", iso_time(kNow) } })) == S::expired);
+
+	//時計の値が大きくても桁あふれせず、過去の iat として扱う
+	options.now_ms = (std::numeric_limits<std::int64_t>::max)();
+	CHECK(check(Json::object({ { "iat", "-271821-04-20T00:00:00Z" }, { "nbf", iso_time(kNow) } })) == S::ok);
 }
 
 TEST(paseto_claim_options_fail_closed, "PASETO claim: 時刻 0・空の audience の指定は設定不備としてどのトークンも通さず、時刻の省略は今の時計で検査する") {
@@ -315,9 +325,10 @@ TEST(paseto_verify_cernere_claims, "PASETO: Cernere と同じ形の claim を署
 	CHECK(!paseto_v4_public_verify(sign_claims(Json::object({ { "sub", "user-1" }, { "exp", valid_exp } })), vector_key(), options));
 	CHECK(!paseto_v4_public_verify(sign_claims(cernere_claims(kAudience, valid_iat, iso_time(kNow))), vector_key(), options));
 	CHECK(paseto_v4_public_verify(sign_claims(cernere_claims(kAudience, valid_iat, iso_time(kNow + 1))), vector_key(), options));
-	CHECK(!paseto_v4_public_verify(sign_claims(cernere_claims(kAudience, iso_time(kNow + 1), valid_exp)), vector_key(), options));
+	CHECK(paseto_v4_public_verify(sign_claims(cernere_claims(kAudience, iso_time(kNow + kPasetoMaxFutureSkewMs), valid_exp)), vector_key(), options));
+	CHECK(!paseto_v4_public_verify(sign_claims(cernere_claims(kAudience, iso_time(kNow + kPasetoMaxFutureSkewMs + 1), valid_exp)), vector_key(), options));
 	Json not_yet = default_claims();
-	not_yet.set("nbf", iso_time(kNow + 1));
+	not_yet.set("nbf", iso_time(kNow + kPasetoMaxFutureSkewMs + 1));
 	CHECK(!paseto_v4_public_verify(sign_claims(not_yet), vector_key(), options));
 
 	//フッタは署名対象に入り、解析せずに返す

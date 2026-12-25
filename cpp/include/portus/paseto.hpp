@@ -18,6 +18,9 @@ namespace portus {
 
 constexpr std::size_t kPasetoMaxTokenBytes = 16 * 1024;	//トークン全体の上限 (ヘッダ 16KiB に収まる大きさ)
 constexpr std::size_t kPasetoMaxJsonDepth = 16;			//payload の JSON の入れ子の上限
+//iat と nbf が検査の時刻より先でも通す幅 (ちょうどまで通す)。発行した側の時計が進んでいるときに、出したばかりのトークンを断らないため
+//  exp には使わない (期限は延びない)。値は FAPI 2.0 Security Profile 5.3.2.1 が受理を求める 10 秒
+constexpr std::int64_t kPasetoMaxFutureSkewMs = 10 * 1000;
 
 //署名層の結果。どちらも署名で守られた生のバイト列
 struct PasetoOpened {
@@ -37,8 +40,8 @@ enum class PasetoClaimStatus {
 	not_object,			//payload が JSON オブジェクトでない
 	malformed_claim,	//iss・sub・aud が文字列でない。iat・nbf・exp が日時の文字列でない (エポック 0 ちょうども不正)
 	audience_mismatch,	//audience を指定したのに aud が無い・一致しない
-	issued_in_future,	//iat > now
-	not_yet_active,		//nbf > now
+	issued_in_future,	//iat > now + kPasetoMaxFutureSkewMs
+	not_yet_active,		//nbf > now + kPasetoMaxFutureSkewMs
 	expired,			//exp <= now
 };
 
@@ -50,8 +53,8 @@ struct PasetoClaimOptions {
 	std::optional<std::string> audience;
 };
 
-//claim 層。npm paseto 3.x の V4.verify と同じ条件 (許容誤差 0) で登録済み claim を検査する
-//  在れば検査する: iss・sub・aud は文字列。iat・nbf・exp は parse_iso8601_ms で読める文字列で、iat <= now、nbf <= now、exp > now
+//claim 層。npm paseto 3.x の V4.verify と同じ条件で登録済み claim を検査する。違いは iat と nbf に許す時計のずれだけ (npm の既定は 0)
+//  在れば検査する: iss・sub・aud は文字列。iat・nbf・exp は parse_iso8601_ms で読める文字列で、iat と nbf は now + kPasetoMaxFutureSkewMs 以下、exp > now
 //  jti・kid など他の claim は見ない
 PasetoClaimStatus validate_paseto_claims(const Json& payload, const PasetoClaimOptions& options);
 

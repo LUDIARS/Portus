@@ -136,7 +136,7 @@ Node の `+${added}` は 32 バイトの鍵を `keyCache.set` するたびに数
 
 `paseto_v4_public_verify` は署名層の後、`m` を `utf8_decode_lossy(m, false)` (BOM は残し、不正な列は U+FFFD) してから `Json::parse(…, max_json_depth)` で読み、JSON オブジェクトでなければ不成立。続けて claim 層を通す。
 
-claim 層 (`validate_paseto_claims`、npm `paseto` 3.x の `V4.verify(token, key, { audience })` と同じ条件、許容誤差 0):
+claim 層 (`validate_paseto_claims`、npm `paseto` 3.x の `V4.verify(token, key, { audience })` と同じ条件。違いは `iat` と `nbf` に許す時計のずれだけ):
 
 | 条件 | 結果 |
 |---|---|
@@ -145,9 +145,16 @@ claim 層 (`validate_paseto_claims`、npm `paseto` 3.x の `V4.verify(token, key
 | `iss`・`sub`・`aud` が在って文字列でない | `malformed_claim` |
 | `audience` を指定したのに `aud` が無い・完全一致しない (末尾の `/` も区別) | `audience_mismatch` |
 | `iat`・`nbf`・`exp` が在って、`parse_iso8601_ms` (厳密版) で読めない・0 ちょうど (JS の `!date.getTime()`) | `malformed_claim` |
-| `iat > now` / `nbf > now` / `exp <= now` | `issued_in_future` / `not_yet_active` / `expired` |
+| `iat > now + 10 秒` / `nbf > now + 10 秒` / `exp <= now` | `issued_in_future` / `not_yet_active` / `expired` |
 
 `now` は `now_ms` を指定すればその値、省けば検査の時点の時計 (`portus::now_ms()`)。`audience` を省けば `aud` の値は照合しない (型は見る)。どちらも「指定しない」を既定にしたのは、設定を書き忘れても検査が緩まない (時刻 0 で期限が切れない・空の audience で照合が抜ける) ようにするため。
+
+`iat` と `nbf` は、検査の時刻より 10 秒先 (`kPasetoMaxFutureSkewMs`、ちょうどまで) を許す。発行した側 (Cernere) の時計が検証する側より少し進んでいるだけで、ログイン直後の要求が 401 になるのを防ぐ。
+
+- 幅は [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html) 5.3.2.1 に合わせた。`iat` と `nbf` が 0〜10 秒先の JWT は受理を求め、60 秒より先は拒否を求めている。10 秒は、安全に響かずに相互運用が大きく良くなる値として選ばれている
+- 60 秒まで広げない。発行と検証はどちらも LUDIARS の PC とサーバで、10 秒を超えるずれは時計の故障として見えたほうがよい
+- `exp` には使わない。トークンの使える期限は 1 ミリ秒も延びない。署名と `aud` の検査も変わらない
+- 幅は定数だけで、呼び出し側から変える口は持たない。設定で検査を緩められないようにするため
 
 `jti`・`kid`・`kind`・`compositeGrant` などは見ない。`kind === "user_for_project"`、`sub` が空でない文字列、`role`・`displayName`・`projectKey` の取り出し、管理者の判定は呼び出し側の規則 (Aedilis `auth.md` §5.1 の 8)。フッタは署名対象に入るだけで解析しない。
 
@@ -245,6 +252,7 @@ Node 版 Aedilis の `startAuth` / `refreshPublicKeys` (auth.md §4.2) の繰り
 | 日時の解析 (厳密版) | `new Date(s)` は地方時・独自書式も受ける | ISO 8601 / RFC 3339 の形だけ。オフセットの無い日時も受けない | D-5。PASETO・期限の値は Cernere・Google が `toISOString` 形式で出す (auth.md §10.4 の 4) |
 | 日時の解析 (地方時つき) | オフセットの無い日時はプロセスの地方時 | 呼び出し側の変換関数で地方時として読む。独自書式は受けない | 形の差は D-5 (reservation.md §10.5 R1、checkin.md §10.5)。地方時の値は変換関数次第 |
 | claim の型 | npm `paseto` の判定に従う | 在れば (値が `null` でも) 型を検査し、`aud` の型は `audience` 未指定でも見る | 拒否側に倒す。Cernere は全て文字列で出す |
+| `iat`・`nbf` の時計のずれ | npm `paseto` の `clockTolerance` は既定 0。指定すると `exp` にも効く | 10 秒。`exp` には効かない | 発行直後のトークンを断らない (上の「PASETO v4.public」) |
 | claim の設定 | `now` が 0 の Date・不正な `audience` は TypeError | `invalid_options` で不成立。`now_ms` を省けば今の時計 | 同じく拒否側 (例外ではなく不成立) |
 | 公開鍵の定期取得の重なり | `setInterval` は前の取得を待たない | 取得中の周期は飛ばす | 同じ鍵を 2 本で取りに行かない。結果 (鍵集合) は同じ |
 | 定期取得の失敗 | 途中まで足した鍵は残る | 一部だけを足すことは無い (読み切ってから足す) | 鍵配布の読み取りは追加の前に終わる |
@@ -257,7 +265,7 @@ Node 版 Aedilis の `startAuth` / `refreshPublicKeys` (auth.md §4.2) の繰り
 `cpp/tests/` に足し、`portus_tests` に登録した。
 
 - `crypto_test.cpp`: RFC 8032 §7.1 の TEST 1〜3 (Ed25519) を検証し、署名・メッセージ・鍵の 1 ビットの改ざんと長さ違いを拒否する。テストの中で OpenSSL が作った Ed25519 鍵から SPKI・X.509 証明書・PKCS#8 の PEM を作り、同じ公開鍵が取れること、Node と同じ順で最初の形に決まること (証明書より SPKI、秘密鍵より証明書、PKCS#1 の RSA と壊れた SPKI でそこで決まること)、RSA・P-256・暗号化 PKCS#8・壊れた PEM・上限超過を拒否することを確かめる。定数時間比較、厳密な base64url と 16 進の復号の受理と拒否、寛容な base64 の復号 (パディングの過不足・両方のアルファベット・余りビット・空白と改行と非 ASCII の読み飛ばし・`=` での打ち切り・端数 1 文字の破棄)
-- `paseto_test.cpp`: PASETO 公式テストベクタ v4 (`paseto-standard/test-vectors` の `v4.json`) の 4-S-1・4-S-2・4-S-3 を署名層で開き、payload とフッタが一致すること、暗黙のアサーションが署名対象に入ること。テスト側で OpenSSL と自前の PAE で署名し直すと公式ベクタと同じトークンになること。別の鍵・改ざん・前置き違い・区切りの過多・パディングや余りビットのある base64url・64 バイト未満・上限超過の拒否。claim 層の境界 (`iat == now` 可、`exp == now` 期限切れ、エポック 0 と地方時の拒否、`aud` の完全一致と欠落)、設定の漏れ (`now_ms` が 0・負、空の `audience`) の `invalid_options` と verify・`verify_any` での不成立、`now_ms` を省いたときの時計での検査。公式ベクタの `exp` の直前と当時刻。Cernere と同じ形の claim を署名した検証、JSON でない payload・BOM・不正な UTF-8 (U+FFFD で読む)・入れ子の上限。鍵配布 JSON の読み取り (パディング無し・改行入り・URL 安全の鍵を採ること、長さ違いを長さ付きで返すこと) と上限、鍵集合の置き換え・消さないこと・上限・別スレッドからの同時の検証と追加
+- `paseto_test.cpp`: PASETO 公式テストベクタ v4 (`paseto-standard/test-vectors` の `v4.json`) の 4-S-1・4-S-2・4-S-3 を署名層で開き、payload とフッタが一致すること、暗黙のアサーションが署名対象に入ること。テスト側で OpenSSL と自前の PAE で署名し直すと公式ベクタと同じトークンになること。別の鍵・改ざん・前置き違い・区切りの過多・パディングや余りビットのある base64url・64 バイト未満・上限超過の拒否。claim 層の境界 (`iat`・`nbf` は 10 秒先ちょうどまで可で、1 ミリ秒超えると不可、`exp == now` 期限切れ、エポック 0 と地方時の拒否、`aud` の完全一致と欠落)、設定の漏れ (`now_ms` が 0・負、空の `audience`) の `invalid_options` と verify・`verify_any` での不成立、`now_ms` を省いたときの時計での検査。公式ベクタの `exp` の直前と当時刻。Cernere と同じ形の claim を署名した検証、JSON でない payload・BOM・不正な UTF-8 (U+FFFD で読む)・入れ子の上限。鍵配布 JSON の読み取り (パディング無し・改行入り・URL 安全の鍵を採ること、長さ違いを長さ付きで返すこと) と上限、鍵集合の置き換え・消さないこと・上限・別スレッドからの同時の検証と追加
 - `paseto_refresh_test.cpp`: 偽の取得関数 (ネットワークに繋がない) で、`start` での即時取得と報告の中身 (`added`・`skipped`・`total`)、2 回目の `start` が何もしないこと、取得関数の例外・要素数超過・型の分からない例外で鍵集合が変わらず理由を報告すること、周期ごとの取得と `stop` の後に鍵集合と報告が変わらないこと、取得中の周期を飛ばして同時に 1 本しか走らないこと、取得中の `stop` が待たずに戻りその結果を捨てること、`report` の中からの `stop`、ワーカーの待ち行列が満杯のときの失敗の報告、構築時の引数の検査
 - `text_test.cpp`: ISO 8601 の受理値と拒否 (期待値は Node 24 の `Date.parse` で採った値)、地方時つきの解析 (変換関数に渡す値、日付だけ・オフセット付きで呼ばないこと、範囲の判定が変換の後であること、変換前の値の関門)、`Number()` (checkin.md 7.6 の例、10 進・指数・0x / 0o / 0b・最近接偶数・桁あふれ・空白・NaN になる形)、`iso_time` の `toISOString` 互換 (負のエポック、年 0 と -1、10000 年、±8.64e15、範囲外の例外、解析との往復)、WHATWG UTF-8 decode (TextDecoder の出力)、UTF-16 長 (`String#length`)、`trim` の空白集合
 

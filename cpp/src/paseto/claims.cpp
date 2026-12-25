@@ -25,6 +25,11 @@ bool read_time_claim(const Json& payload, std::string_view name, std::optional<s
 	return true;
 }
 
+//発行した側の時計が進んでいる分だけは、まだ来ていない時刻とみなさない。先に大小を見るので、差は桁あふれしない
+bool is_in_future(std::int64_t at, std::int64_t now) {
+	return at > now && at - now > kPasetoMaxFutureSkewMs;
+}
+
 //設定の漏れ (時刻 0・空の audience) は、緩い検査で通すのではなくどのトークンも通さない側へ倒す
 bool has_valid_options(const PasetoClaimOptions& options) {
 	if (options.now_ms && *options.now_ms <= 0) return false;
@@ -52,8 +57,8 @@ PasetoClaimStatus validate_paseto_claims(const Json& payload, const PasetoClaimO
 		return PasetoClaimStatus::malformed_claim;
 	}
 	const std::int64_t now = options.now_ms ? *options.now_ms : now_ms();
-	if (iat && *iat > now) return PasetoClaimStatus::issued_in_future;
-	if (nbf && *nbf > now) return PasetoClaimStatus::not_yet_active;
+	if (iat && is_in_future(*iat, now)) return PasetoClaimStatus::issued_in_future;
+	if (nbf && is_in_future(*nbf, now)) return PasetoClaimStatus::not_yet_active;
 	if (exp && *exp <= now) return PasetoClaimStatus::expired;
 	return PasetoClaimStatus::ok;
 }
