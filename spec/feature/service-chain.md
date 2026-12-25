@@ -62,6 +62,7 @@
 - 失効の前に終わっていて、まだ答えていなかった要求には、`CHAIN_UNAUTHENTICATED` を返す。`pending` で答えた後なら何も送らないので、呼ぶ側は待つ時刻を過ぎてから、認証し直して `ReadChain` で読む。
 - 相手が根の行だけで終わりを知らせたとき、相手の残りの行は、同じ `kind` の `failed` (`effect` は `unknown`) か `skipped` にする。
 - `durable` なチェーンでは、`save` に出たら `record` を保存して `saved` を呼ぶ。応答と push には、保存した所までを送る。保存の間に木が進んでもよい。再起動の後は `restore` で戻し、途中だったものは `interrupted` で終える。続きから再開する仕組みは持たない。
+- `durable` と一緒に `status_only` を立てた操作 (仕様の `status-only`) では、`record` は値と `key` を含まない。動いている間は、値をメモリから答える。`error` の種類は決まった名前なので残す。再起動の後は、終わっていれば `CHAIN_GONE`、途中だったものは、`interrupted` を保存し終えてから根の行だけで答える。
 
 `service_auth` と `subject_auth` は借りたバイト列として渡すだけで、写しもログ出力もしない。検証と、検証が済むまで `params` を解釈しないことは呼び出し側が守る。
 
@@ -74,5 +75,6 @@
 - C-5 仕様の「受け入れケース」のうち、入出力と認証によらないものを満たす (`chain_tree_test`、`chain_host_test`、`chain_call_test`)
 - C-6 無作為な進行・切断・送信待ち・分割・取消・期限の後、呼ぶ側と呼ばれた側の木が一致する (`chain_random_test`)
 - C-7 1 本の接続の両端が、同じ番号で呼び合い、同じチェーンの中で呼び返しても混ざらない (`chain_duplex_test`)
+- C-8 `status_only` の操作の記録に、`result`・`data`・`req.input`・`key` の中身が入らず、再起動の後も同じ要求を実行しない (`chain_status_only_test`)
 
 復号の入口ごとに fuzz のハーネス (`cpp/fuzz/chain/`) を置く。コーパスは CTest の `fuzz_corpus_*` が全件流す。libFuzzer で回すときは clang で `-DPORTUS_BUILD_FUZZERS=ON -DCMAKE_CXX_FLAGS="-fsanitize=fuzzer-no-link,address,undefined"` を付け、`fuzz_cbor` などを実行する。
