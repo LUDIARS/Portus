@@ -280,6 +280,8 @@ endif()
 
 if(PORTUS_BUILD_EXAMPLES)
 	add_executable(portus_hello examples/hello_server.cpp)
+	add_executable(probe examples/probe.cpp)
+	target_link_libraries(probe PRIVATE portus)
 	target_link_libraries(portus_hello PRIVATE portus)
 	lorica_harden_target(portus_hello)
 	portus_windows_defines(portus_hello)

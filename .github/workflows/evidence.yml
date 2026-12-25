@@ -1,0 +1,34 @@
+name: evidence
+on: { push: { branches: [tmp/windows-roots-evidence] } }
+permissions: { contents: read }
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: LUDIARS/Lorica, ref: 6a7af5db471e7fcbcffed4b769e7ca7f6ea7cf5b, path: .ci/lorica, persist-credentials: false }
+      - run: |
+          cmake -S .ci/lorica -B lorica-build
+          cmake --build lorica-build --config Release
+          cmake --install lorica-build --config Release --prefix "${{ runner.temp }}/lorica"
+          cmake -S cpp -B build -DPORTUS_BUILD_TESTS=OFF "-DCMAKE_PREFIX_PATH=${{ runner.temp }}/lorica"
+          cmake --build build --config Release --target probe
+      - name: forget roots, then fetch
+        shell: pwsh
+        run: |
+          function Root($h) {
+            $t = [Net.Sockets.TcpClient]::new($h, 443); $s = [Net.Security.SslStream]::new($t.GetStream(), $false, { $true })
+            $s.AuthenticateAsClient($h); $c = [Security.Cryptography.X509Certificates.X509Certificate2]::new($s.RemoteCertificate)
+            $ch = [Security.Cryptography.X509Certificates.X509Chain]::new(); $ch.ChainPolicy.RevocationMode = 'NoCheck'; [void]$ch.Build($c)
+            $r = $ch.ChainElements[$ch.ChainElements.Count - 1].Certificate; $t.Close(); $r
+          }
+          $hosts = 'example.com', 'www.iana.org', 'letsencrypt.org', 'github.com'
+          $roots = $hosts | ForEach-Object { $r = Root $_; "$_ -> $($r.Subject)" | Out-Host; $r.Thumbprint } | Sort-Object -Unique
+          function Forget { foreach ($t in $roots) { foreach ($s in 'LocalMachine\Root', 'LocalMachine\AuthRoot', 'CurrentUser\Root', 'CurrentUser\AuthRoot') { if (Test-Path "Cert:\$s\$t") { Remove-Item "Cert:\$s\$t" -Force -ErrorAction Continue } } } }
+          Forget
+          foreach ($t in $roots) { "$t in store: $(Test-Path "Cert:\LocalMachine\Root\$t")" }
+          $exe = (Get-ChildItem build -Recurse -Filter probe.exe)[0].FullName
+          & $exe @hosts
+          'second run'; & $exe example.com
+          'must fail'; & $exe expired.badssl.com wrong.host.badssl.com untrusted-root.badssl.com self-signed.badssl.com incomplete-chain.badssl.com
