@@ -98,7 +98,7 @@
       "pathPattern": "(^|/)spec/feature/crypto-paseto\\.md$"
     },
     {
-      "pathPattern": "(^|/)cpp/(?:include/portus/tls\\.hpp|tests/tls_test\\.cpp)$"
+      "pathPattern": "(^|/)cpp/(?:include/portus/tls(?:_mutual)?\\.hpp|tests/tls_[a-z_]+\\.[ch]pp)$"
     },
     {
       "pathPattern": "(^|/)cpp/(?:include/portus/markup\\.hpp|tests/markup_test\\.cpp)$"
@@ -107,7 +107,7 @@
       "pathPattern": "(^|/)spec/feature/html-markup\\.md$"
     },
     {
-      "pathPattern": "(^|/)spec/feature/msvc-hardening\\.md$"
+      "pathPattern": "(^|/)spec/feature/(?:msvc-hardening|tls-mutual)\\.md$"
     }
   ]
 }
