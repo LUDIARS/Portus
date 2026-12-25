@@ -4,7 +4,10 @@
 #include "portus/net.hpp"
 #include "test.hpp"
 
+#include <atomic>
 #include <memory>
+#include <thread>
+#include <vector>
 
 using namespace portus;
 
@@ -431,6 +434,98 @@ TEST(server_internal_error_reply, "サーバ: 例外・応答ヘッダの不正�
 	CHECK_EQ(status_of(too_large), "HTTP/1.1 413");
 	CHECK_EQ(body_of(too_large), "payload too large.");
 	CHECK(h.logged("reply builder failed"));
+}
+
+namespace {
+
+//ワーカー 1 本と待ち行列の 1 件を埋めてから、溢れる要求を 1 つの接続で 2 回送って受け取った全体を返す
+struct BusyResult {
+	std::string raw;
+	int entered = 0;	//ミドルウェアへ入った要求の数 (溢れた要求は数えない)
+	bool logged = false;
+};
+
+BusyResult overflow(HttpServerOptions options) {
+	std::atomic<bool> release{false};
+	std::atomic<int> entered{0};
+	options.worker_threads = 1;
+	options.max_pending = 1;
+	options.middlewares = { [&entered](RequestContext&, const Next& next) -> Reply {
+		++entered;
+		return next();
+	} };
+	options.routes = { { "POST", "/wait", [&release](RequestContext&) -> Reply {
+		while (!release) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		return "done";
+	} } };
+	Server s(std::move(options));
+
+	BusyResult out;
+	std::thread first([&s] { s.request("POST", "/wait"); });
+	const bool blocked = testing::wait_until([&entered] { return entered == 1; });
+	//続く 2 件は、片方が待ち行列に入り、もう片方が溢れる。溢れた 503 が返れば、行列は埋まっている
+	std::atomic<int> refused{0};
+	std::vector<std::thread> rest;
+	for (int i = 0; i < 2; ++i) {
+		rest.emplace_back([&s, &refused] {
+			if (s.request("POST", "/wait").status == 503) ++refused;
+		});
+	}
+	const bool full = blocked && testing::wait_until([&refused] { return refused == 1; });
+	if (full) {
+		const std::string body = "{\"n\":1}";
+		const std::string head = "POST /wait?q=1 HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(body.size()) + "\r\n";
+		out.raw = s.raw(head + "\r\n" + body + head + "Connection: close\r\n\r\n" + body);
+	}
+	out.entered = entered;
+	out.logged = s.logged("reply builder failed");
+	release = true;
+	first.join();
+	for (std::thread& t : rest) t.join();
+	return out;
+}
+
+std::size_t occurrences(const std::string& text, const std::string& part) {
+	std::size_t count = 0;
+	for (std::size_t pos = text.find(part); pos != std::string::npos; pos = text.find(part, pos + part.size())) ++count;
+	return count;
+}
+
+}
+
+TEST(server_busy_reply, "サーバ: ワーカー待ちが溢れたときの応答を JSON に替えられ、壊れた差し替えは 503 の既定に戻す") {
+	HttpServerOptions options;
+	options.cors = CorsOptions();
+	options.server_busy = [](const RequestHead& head) -> Reply {
+		return json(Json::object({ { "error", "busy" }, { "path", head.target } }), 503, { { "retry-after", "1" } });
+	};
+	const BusyResult replaced = overflow(std::move(options));
+	//溢れた後も接続を続け、同じ接続の次の要求にも同じ形で答える
+	CHECK_EQ(occurrences(replaced.raw, "HTTP/1.1 503"), 2u);
+	CHECK_EQ(occurrences(replaced.raw, R"({"error":"busy","path":"/wait?q=1"})"), 2u);
+	CHECK_EQ(occurrences(replaced.raw, "retry-after: 1"), 2u);
+	CHECK_EQ(occurrences(replaced.raw, "content-type: application/json"), 2u);
+	CHECK_EQ(occurrences(replaced.raw, "access-control-allow-origin: *"), 2u);
+	CHECK_EQ(replaced.entered, 1);
+	CHECK(!replaced.logged);
+
+	const BusyResult standard = overflow(HttpServerOptions());
+	CHECK_EQ(occurrences(standard.raw, "HTTP/1.1 503"), 2u);
+	CHECK_EQ(occurrences(standard.raw, "server busy."), 2u);
+
+	HttpServerOptions throwing;
+	throwing.server_busy = [](const RequestHead&) -> Reply { throw std::runtime_error("builder bug"); };
+	const BusyResult thrown = overflow(std::move(throwing));
+	CHECK_EQ(occurrences(thrown.raw, "HTTP/1.1 503"), 2u);
+	CHECK_EQ(occurrences(thrown.raw, "server busy."), 2u);
+	CHECK(thrown.logged);
+
+	HttpServerOptions bad_header;
+	bad_header.server_busy = [](const RequestHead&) -> Reply { return text("x", 503, { { "x-bad", "a\r\nb" } }); };
+	const BusyResult bad = overflow(std::move(bad_header));
+	CHECK_EQ(occurrences(bad.raw, "HTTP/1.1 503"), 2u);
+	CHECK_EQ(occurrences(bad.raw, "server busy."), 2u);
+	CHECK(bad.logged);
 }
 
 TEST(server_cors, "サーバ: CORS は全応答に Allow-Origin を付け、表にあるパスへの OPTIONS に 204 で答える") {
