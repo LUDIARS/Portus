@@ -35,6 +35,7 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/ws.hpp` | WebSocket サーバ / クライアント (RFC 6455)。クライアントは[サブプロトコル・追加ヘッダ・接続の期限](../spec/feature/net-cancel-ws-protocol.md)を指定できる | `ws` |
 | `portus/cbor.hpp` `service_frame.hpp` `chain_unit_id.hpp` `chain_message.hpp` | [サービス間通信の核](../spec/feature/service-chain.md)。フレームの分割と組み立て、厳しい CBOR、ステートフルプロセスチェーンのメッセージ。入出力を持たない | なし |
 | `portus/chain_tree.hpp` `chain_host.hpp` `chain_envelope_split.hpp` `chain_call.hpp` | 同じ核の、[作業の木・受付と push・呼ぶ側の追跡](../spec/feature/service-chain.md)。時刻を引数で受け、1 つのスレッドから使う | なし |
+| `portus/chain_json.hpp` | 同じ核を、[画面と子プロセスへ JSON で運ぶ形](../spec/feature/service-chain.md#画面と子プロセスでの使い方)。HTTPS、WebSocket、一行ずつの JSON の読み書き。入出力を持たない | なし |
 | `portus/push.hpp` | Web Push 送信 (VAPID + aes128gcm) | `push` |
 | `portus/aws.hpp` | SigV4 署名、S3 PutObject、認証情報チェーン | `aws` |
 | `portus/redis.hpp` | Redis クライアント (RESP2) | `redis` |

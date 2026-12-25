@@ -16,6 +16,16 @@ namespace {
 
 constexpr std::string_view kContextKey = "ctx";
 
+//保存してよいのは、単位の番号・名前・関係・状態・時刻・effect・error の種類だけ
+void drop_values(ChainEnvelope& envelope) {
+	for (ChainUnit& unit : envelope.trace) {
+		keep_chain_outline(unit);
+		unit.key.clear();
+	}
+	envelope.data.reset();
+	if (envelope.state == ChainState::succeeded) envelope.data = Json::object();	//成功した封筒には要る
+}
+
 ChainRecord read_record(const Json& json, Problem& problem) {
 	Fields fields(json, "$",
 		{ "service", "subject", "digest", "deadlineMs", "finishedAtMs", "cancelId", "operation", "contractVersion", "envelope" }, problem);
@@ -81,8 +91,10 @@ std::optional<ChainRecord> ChainHost::record(const ChainKey& key) {
 	if (found == entries_.end()) return std::nullopt;
 	Entry& entry = found->second;
 	entry.saving = Shown{ entry.tree.envelope(), entry.tree.urgent_seq() };
-	return ChainRecord{ key, entry.subject, entry.digest, entry.deadline_ms, entry.finished_at_ms, entry.cancel_id,
+	ChainRecord out{ key, entry.subject, entry.digest, entry.deadline_ms, entry.finished_at_ms, entry.cancel_id,
 		entry.operation.operation, entry.operation.contract_version, entry.saving->envelope };
+	if (entry.operation.status_only) drop_values(out.envelope);
+	return out;
 }
 
 void ChainHost::saved(const ChainKey& key, std::uint64_t seq, std::int64_t now_ms, ChainHostOutput& out) {
@@ -107,11 +119,13 @@ bool ChainHost::restore(const ChainRecord& record, const ChainOperation& operati
 	entry.finished_at_ms = record.finished_at_ms.value_or(now_ms);
 	entry.cancel_id = record.cancel_id;
 	entry.saved_seq = record.envelope.seq;
-	entry.saved = Shown{ record.envelope, record.envelope.seq };
+	const bool was_finished = record.envelope.state != ChainState::pending;
+	entry.values_lost = operation.status_only;
+	if (!entry.values_lost) entry.saved = Shown{ record.envelope, record.envelope.seq };	//値の無い途中の姿は見せず、次の保存を待つ
 	const auto at = entries_.emplace(record.key, std::move(entry)).first;
 	++usage_[record.key.service].records;
 	count_bytes(at);
-	if (*at->second.finished_at_ms + operation.retain_ms <= now_ms) retire(at, now_ms, out);
+	if ((operation.status_only && was_finished) || *at->second.finished_at_ms + operation.retain_ms <= now_ms) retire(at, now_ms, out);
 	else advance(at, now_ms, out);
 	return true;
 }

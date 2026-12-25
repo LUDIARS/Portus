@@ -143,6 +143,9 @@ add_library(portus STATIC
 	src/chain/host_send.cpp
 	src/chain/host_record.cpp
 	src/chain/call.cpp
+	src/chain/json_text.cpp
+	src/chain/json_screen.cpp
+	src/chain/json_line.cpp
 	src/redis/resp.cpp
 	src/redis/client.cpp
 	src/mqtt/packet.cpp
@@ -269,6 +272,8 @@ if(PORTUS_BUILD_TESTS)
 		tests/chain_call_test.cpp
 		tests/chain_random_test.cpp
 		tests/chain_duplex_test.cpp
+		tests/chain_status_only_test.cpp
+		tests/chain_json_test.cpp
 	)
 	# augur/contract_runtime.hpp の inline 関数 (mtime_ms・utf8_path) は機能検査マクロで本体が変わる。
 	# libportus (C++23) と同じ実行ファイルへ入れる TU は libportus と同じ標準で読み、定義を 1 つにする (ODR)。
@@ -335,7 +340,7 @@ if(PORTUS_BUILD_TESTS)
 		endif()
 	endif()
 	# 復号器ごとの fuzz のハーネス。コーパスは libFuzzer が無い環境でも全件を流す (AIFormat cpp/RULE_CODE_CPP.md §C3.8)。
-	foreach(fuzz_target IN ITEMS cbor service_frame chain_message)
+	foreach(fuzz_target IN ITEMS cbor service_frame chain_message chain_json)
 		set(fuzz_corpus "${CMAKE_CURRENT_SOURCE_DIR}/fuzz/chain/corpus/${fuzz_target}")
 		add_executable(fuzz_corpus_${fuzz_target} fuzz/replay_main.cpp fuzz/chain/fuzz_${fuzz_target}.cpp)
 		target_link_libraries(fuzz_corpus_${fuzz_target} PRIVATE portus)
