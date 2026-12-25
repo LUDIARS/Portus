@@ -1,0 +1,23 @@
+{
+  "name": "web-source",
+  "description": "外のページやフィードを読む側の部品 (portus::web)。公開の URL だけを取る取得、ブラウザと同じ URL の読み方、文字コード、崩れた XML、JavaScript と同じ結果の文字列の処理と形の確かめ。",
+  "presetRules": [],
+  "templateRules": [],
+  "membership": [
+    {
+      "pathPattern": "(^|/)cpp/src/web/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/include/portus/web/(?:.*/)?[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tests/web/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)cpp/tools/web/[^/]+$"
+    },
+    {
+      "pathPattern": "(^|/)spec/feature/web-source\\.md$"
+    }
+  ]
+}

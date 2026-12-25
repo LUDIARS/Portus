@@ -11,6 +11,8 @@ option(PORTUS_BUILD_EXAMPLES "Build the example server" ON)
 # portus::postgres needs libpq. AUTO builds it when libpq is found, ON requires it, OFF skips it.
 set(PORTUS_WITH_POSTGRES "AUTO" CACHE STRING "Build portus::postgres (AUTO, ON or OFF)")
 set_property(CACHE PORTUS_WITH_POSTGRES PROPERTY STRINGS AUTO ON OFF)
+# portus::web は外のページやフィードを読む側の部品。表が大きいので、使う側が選ぶ。
+option(PORTUS_BUILD_WEB "Build portus::web (public fetch, charsets, loose XML, JS text rules)" ${PROJECT_IS_TOP_LEVEL})
 option(PORTUS_POSTGRES_LIVE_TESTS "Register the PostgreSQL tests that need PORTUS_POSTGRES_TEST_URL" OFF)
 
 # ビルド時には取得せず、セットアップ済みのパッケージを使う。
@@ -134,6 +136,15 @@ add_library(portus STATIC
 	src/chain/message_fields.cpp
 	src/chain/message_read.cpp
 	src/chain/message_write.cpp
+	src/chain/tree.cpp
+	src/chain/tree_settle.cpp
+	src/chain/tree_stop.cpp
+	src/chain/tree_remote.cpp
+	src/chain/envelope_split.cpp
+	src/chain/host.cpp
+	src/chain/host_send.cpp
+	src/chain/host_record.cpp
+	src/chain/call.cpp
 	src/redis/resp.cpp
 	src/redis/client.cpp
 	src/mqtt/packet.cpp
@@ -209,6 +220,59 @@ else()
 	message(STATUS "Portus: portus::postgres is not built (PORTUS_WITH_POSTGRES=${PORTUS_WITH_POSTGRES})")
 endif()
 
+if(PORTUS_BUILD_WEB)
+	add_library(portus_web STATIC
+		src/web/charset/decode.cpp
+		src/web/charset/japanese.cpp
+		src/web/charset/jis_table.cpp
+		src/web/charset/single_byte_tables.cpp
+		src/web/net/declared_charset.cpp
+		src/web/net/host_name.cpp
+		src/web/net/connect_failure_${portus_os}.cpp
+		src/web/net/interfaces_${portus_os}.cpp
+		src/web/net/ip_address.cpp
+		src/web/net/lookup.cpp
+		src/web/net/patience.cpp
+		src/web/net/pinned_connection.cpp
+		src/web/net/public_fetch.cpp
+		src/web/net/public_hop.cpp
+		src/web/net/response_reader.cpp
+		src/web/net/tls_context.cpp
+		src/web/net/url.cpp
+		src/web/net/web_url.cpp
+		src/web/text/coerce.cpp
+		src/web/text/grouped_number.cpp
+		src/web/text/lower_case.cpp
+		src/web/text/lower_case_table.cpp
+		src/web/text/nfkc.cpp
+		src/web/text/nfkc_composition_table.cpp
+		src/web/text/nfkc_run_table.cpp
+		src/web/text/nfkc_text_table.cpp
+		src/web/text/pretty_json.cpp
+		src/web/text/shape_check.cpp
+		src/web/text/text.cpp
+		src/web/text/utf8.cpp
+		src/web/xml/attributes.cpp
+		src/web/xml/doctype.cpp
+		src/web/xml/loose_parser.cpp
+		src/web/xml/node.cpp
+	)
+	add_library(portus::web ALIAS portus_web)
+	target_include_directories(portus_web PRIVATE src src/web/net)
+	target_compile_features(portus_web PUBLIC cxx_std_23)
+	target_link_libraries(portus_web PUBLIC portus)
+	lorica_harden_target(portus_web)
+	portus_windows_defines(portus_web)
+	if(WIN32)
+		target_link_libraries(portus_web PRIVATE iphlpapi)
+	endif()
+	if(MSVC)
+		target_compile_options(portus_web PRIVATE /W4)
+	else()
+		target_compile_options(portus_web PRIVATE -Wall -Wextra -Wpedantic)
+	endif()
+endif()
+
 if(PORTUS_BUILD_EXAMPLES)
 	add_executable(portus_hello examples/hello_server.cpp)
 	target_link_libraries(portus_hello PRIVATE portus)
@@ -255,6 +319,11 @@ if(PORTUS_BUILD_TESTS)
 		tests/cbor_test.cpp
 		tests/service_frame_test.cpp
 		tests/chain_message_test.cpp
+		tests/chain_tree_test.cpp
+		tests/chain_host_test.cpp
+		tests/chain_call_test.cpp
+		tests/chain_random_test.cpp
+		tests/chain_duplex_test.cpp
 	)
 	# augur/contract_runtime.hpp の inline 関数 (mtime_ms・utf8_path) は機能検査マクロで本体が変わる。
 	# libportus (C++23) と同じ実行ファイルへ入れる TU は libportus と同じ標準で読み、定義を 1 つにする (ODR)。
@@ -269,6 +338,24 @@ if(PORTUS_BUILD_TESTS)
 	lorica_harden_target(portus_tests)
 	portus_windows_defines(portus_tests)
 	add_test(NAME portus_tests COMMAND portus_tests)
+
+	if(TARGET portus_web)
+		add_executable(portus_web_tests
+			tests/main.cpp
+			tests/web/charset_test.cpp
+			tests/web/loose_xml_test.cpp
+			tests/web/public_address_test.cpp
+			tests/web/public_fetch_test.cpp
+			tests/web/shape_check_test.cpp
+			tests/web/text_test.cpp
+			tests/web/url_test.cpp
+		)
+		target_include_directories(portus_web_tests PRIVATE tests)
+		target_link_libraries(portus_web_tests PRIVATE portus_web)
+		lorica_harden_target(portus_web_tests)
+		portus_windows_defines(portus_web_tests)
+		add_test(NAME portus_web_tests COMMAND portus_web_tests)
+	endif()
 
 	if(TARGET portus_postgres)
 		# A separate runner keeps portus_tests free of libpq. Both share the minimal test frame.

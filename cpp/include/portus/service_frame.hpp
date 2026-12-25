@@ -25,6 +25,14 @@ enum class ServiceFrameKind : std::uint8_t {
 	push = 6,
 };
 
+//双方向の接続で、届いたフレームを受け持つ側。requestId は要求を出した側ごとに別の番号で、両端が同じ値を使ってよい
+enum class ServiceFrameSide {
+	callee,	//request。自分が呼ばれる側 (ChainHost)
+	caller,	//response・error・push。自分が出した要求への答え (ChainInbox)
+	link,	//ping・pong。接続そのもの
+};
+ServiceFrameSide service_frame_side(ServiceFrameKind kind);
+
 struct ServiceFrame {
 	ServiceFrameKind kind = ServiceFrameKind::ping;
 	std::uint32_t request_id = 0;

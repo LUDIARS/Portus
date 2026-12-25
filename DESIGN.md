@@ -131,6 +131,11 @@ HTTP と WebSocket を同じポートで受ける構成は [C++ の HTTP・WebSo
 | CBOR の長さ / 値とキーの数 / 入れ子 | 1MiB / 65536 / 16 (`CborLimits`) | 解析失敗 |
 | チェーンの封筒の単位の数 / 深さ | 256 / 8 | 解析失敗 |
 | 相互認証の TLS で相手が示す証明書 | 32KiB | ハンドシェイクの失敗 |
+| 呼ばれた側の同時に進めるチェーン / 識別の記録 (全体 / 呼び出し元ごと) | 1024 / 256、65536 / 16384 (`ChainHostOptions`) | `CHAIN_BUSY` で断る |
+| 1 つのチェーンの、まだ答えていない要求 | 4 | `CHAIN_BUSY` で断る |
+| チェーンが持つ値 (1 つ / 1 チェーン) | body の上限の 1/4・入れ子 12 / 4MiB (`ChainHostOptions`) | 値を入れない (`too_large`) |
+| 保持しているチェーンの大きさ (全体 / 呼び出し元ごと) | 256MiB / 64MiB (`ChainHostOptions`。値と、単位ごとに 768 バイト) | 新しい受付を `CHAIN_BUSY` で断る |
+| 呼ぶ側が持つ 1 チェーンの単位 / 値 | 渡した `unitLimit` / 8MiB (`ChainCallTiming::max_bytes`) | 相手の誤りとして接続を切る |
 
 ログのメモリは待ち行列の**件数** (8192 件) でだけ抑えている。1 件の `msg` と `fields` の大きさには上限が無く、`Logger::log` は `msg` をそのまま写して積む (呼び出し側は外部入力をそのまま `msg` に入れない)。
 Vestigium の 64KiB (先頭 65504 バイト + `…(truncated N)`) は書き出す 1 行の `msg` の上限で、メモリの上限ではない ([仕様](spec/feature/vestigium-augur.md) §1.3)。
@@ -154,7 +159,8 @@ cpp/
   プロトコルと契約 (domain-logic)
   src/http/         message.cpp (ヘッダ解析) / router.cpp / query.cpp / body.cpp / body_limit.cpp / cors.cpp / reply.cpp / fixed_reply.cpp / server.cpp / websocket_upgrade.cpp / cookie_parse.cpp / cookie_serialize.cpp / http_date.cpp / multipart*.cpp / static_files.cpp / static_file_access.cpp (static_file_os_win.cpp / static_file_os_posix.cpp) / static_path.cpp / static_range.cpp / static_mime.cpp (静的配信)
   src/ws/           frame.cpp / handshake.cpp / socket.cpp / server.cpp / client_handshake.cpp / client.cpp
-  src/chain/        cbor_decode.cpp / cbor_encode.cpp / cbor_failure.cpp / service_frame.cpp / service_body.cpp (サービス間のフレーム) / unit_id.cpp / message_names.cpp / message_fields.cpp / message_read.cpp / message_write.cpp (ステートフルプロセスチェーン)
+  src/chain/        cbor_decode.cpp / cbor_encode.cpp / cbor_failure.cpp / service_frame.cpp / service_body.cpp (サービス間のフレーム) / unit_id.cpp / message_names.cpp / message_fields.cpp / message_read.cpp / message_write.cpp (ステートフルプロセスチェーンのメッセージ)
+                    tree.cpp / tree_settle.cpp / tree_stop.cpp / tree_remote.cpp (作業の木) / host.cpp / host_send.cpp / host_record.cpp / envelope_split.cpp (受付と push) / call.cpp (呼ぶ側)
   src/paging/       DB の契約 (db.cpp / db_columns.cpp / db_rejected.cpp) / キーセットのページ読み (keyset.cpp)
   src/paseto/       token.cpp (分解と PAE) / claims.cpp / verify.cpp / key_set.cpp / key_ring.cpp / key_refresher.cpp (定期取得)
 
@@ -165,6 +171,7 @@ cpp/
   src/push/         vapid.cpp / encrypt.cpp (aes128gcm) / endpoint.cpp (送信先の許可判定) / send.cpp
   src/aws/          sigv4.cpp / credentials.cpp / s3.cpp
   src/ai/           openai.cpp / anthropic.cpp / gemini.cpp / notion.cpp
+  src/web/          任意ターゲット portus::web (外のページを読む側): net/ (公開の取得と URL) / charset/ / xml/ / text/ (JS と同じ文字列の処理)
   src/postgres/     任意ターゲット portus::postgres (libpq): policy.cpp / wire.cpp / connect.cpp / result_copy.cpp / command_outcome.cpp / command_outcome.hpp / connection.cpp / pool_state.cpp / connector_threads.cpp / pool.cpp / transaction.cpp
 
   tests/            自前の最小テスト枠 + モジュールごとのテスト

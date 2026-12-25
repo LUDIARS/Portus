@@ -69,6 +69,10 @@ struct UnitResponse {
 	bool operator==(const UnitResponse&) const = default;
 };
 
+//読み取りと同じ検査。自分で作った値を木に入れる前に使う
+bool chain_problem_valid(const ChainProblem& problem);
+bool unit_request_valid(const UnitRequest& request);
+
 //単位の現在の姿 (trace の 1 行)
 struct ChainUnit {
 	std::string unit;
