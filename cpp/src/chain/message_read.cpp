@@ -6,6 +6,7 @@
 
 #include "message_fields.hpp"
 #include "message_names.hpp"
+#include "portus/util.hpp"
 
 namespace portus {
 
@@ -16,7 +17,7 @@ namespace {
 constexpr std::size_t kMaxOperationBytes = 128;
 
 bool operation_valid(std::string_view text) {
-	return !text.empty() && text.size() <= kMaxOperationBytes;
+	return !text.empty() && text.size() <= kMaxOperationBytes && utf8_valid(text);
 }
 
 ChainProblem read_problem(const Json& json, std::string path, Problem& problem) {
@@ -109,6 +110,14 @@ ChainParsed<T> parse_with(Read read) {
 	return { std::move(value), {} };
 }
 
+}
+
+bool chain_problem_valid(const ChainProblem& problem) {
+	return chain_name_valid(problem.kind) && (!problem.retry_after_ms || (*problem.retry_after_ms >= 1 && *problem.retry_after_ms <= kChainMaxMs));
+}
+
+bool unit_request_valid(const UnitRequest& request) {
+	return chain_id_valid(request.to) && operation_valid(request.operation) && request.input.is_object();
 }
 
 ChainParsed<ChainEnvelope> parse_chain_envelope(const Json& json) noexcept {

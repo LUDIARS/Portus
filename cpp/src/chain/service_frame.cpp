@@ -15,6 +15,18 @@ static std::optional<ServiceFrameKind> known_kind(std::uint8_t kind) {
 	return static_cast<ServiceFrameKind>(kind);
 }
 
+ServiceFrameSide service_frame_side(ServiceFrameKind kind) {
+	switch (kind) {
+	case ServiceFrameKind::request: return ServiceFrameSide::callee;
+	case ServiceFrameKind::response:
+	case ServiceFrameKind::error:
+	case ServiceFrameKind::push: return ServiceFrameSide::caller;
+	case ServiceFrameKind::ping:
+	case ServiceFrameKind::pong: break;
+	}
+	return ServiceFrameSide::link;
+}
+
 std::optional<std::string> encode_service_frame(ServiceFrameKind kind, std::uint32_t request_id, std::string_view body) {
 	const auto length = lorica::checked_add(body.size(), kServiceFrameMinLength);
 	const auto field = length ? lorica::narrow<std::uint32_t>(*length) : std::nullopt;

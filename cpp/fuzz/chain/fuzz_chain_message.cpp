@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <string>
 
+#include "portus/chain_host.hpp"
 #include "portus/chain_message.hpp"
 
 template <class Parsed, class Parse>
@@ -28,5 +29,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
 	check(portus::parse_read_chain(json), portus::parse_read_chain);
 	check(portus::parse_cancel_chain(json), portus::parse_cancel_chain);
 	check(portus::parse_cancel_chain_reply(json), portus::parse_cancel_chain_reply);
+	const auto record = portus::parse_chain_record(json);
+	if (record.value.has_value() != record.problem.empty()) std::abort();
+	if (record.value && !portus::parse_chain_record(to_json(*record.value)).value) std::abort();
 	return 0;
 }

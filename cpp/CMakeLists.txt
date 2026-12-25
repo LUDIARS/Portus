@@ -134,6 +134,15 @@ add_library(portus STATIC
 	src/chain/message_fields.cpp
 	src/chain/message_read.cpp
 	src/chain/message_write.cpp
+	src/chain/tree.cpp
+	src/chain/tree_settle.cpp
+	src/chain/tree_stop.cpp
+	src/chain/tree_remote.cpp
+	src/chain/envelope_split.cpp
+	src/chain/host.cpp
+	src/chain/host_send.cpp
+	src/chain/host_record.cpp
+	src/chain/call.cpp
 	src/redis/resp.cpp
 	src/redis/client.cpp
 	src/mqtt/packet.cpp
@@ -306,6 +315,11 @@ if(PORTUS_BUILD_TESTS)
 		tests/cbor_test.cpp
 		tests/service_frame_test.cpp
 		tests/chain_message_test.cpp
+		tests/chain_tree_test.cpp
+		tests/chain_host_test.cpp
+		tests/chain_call_test.cpp
+		tests/chain_random_test.cpp
+		tests/chain_duplex_test.cpp
 	)
 	# augur/contract_runtime.hpp の inline 関数 (mtime_ms・utf8_path) は機能検査マクロで本体が変わる。
 	# libportus (C++23) と同じ実行ファイルへ入れる TU は libportus と同じ標準で読み、定義を 1 つにする (ODR)。
