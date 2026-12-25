@@ -20,6 +20,7 @@
     { "glob": "cpp/include/portus/thread_pool.hpp", "layer": "infrastructure" },
     { "glob": "cpp/include/portus/tls.hpp", "layer": "infrastructure" },
     { "glob": "cpp/include/portus/tls_mutual.hpp", "layer": "infrastructure" },
+    { "glob": "cpp/include/portus/tls_roots.hpp", "layer": "infrastructure" },
     { "glob": "cpp/include/portus/url.hpp", "layer": "infrastructure" },
     { "glob": "cpp/include/portus/util.hpp", "layer": "infrastructure" },
     { "glob": "cpp/include/portus/vestigium.hpp", "layer": "infrastructure" },

@@ -27,6 +27,7 @@ TypeScript 版を点検して見つけた点と、C++ 版での扱いは [docs/c
 | `portus/http.hpp` | 表駆動ルータ、HTTP/1.1 サーバ、ミドルウェア、ボディ上限。選択式で厳密なパス照合・HEAD・`{name:*}`・ルートごとの本文上限と受付判定・404/413/500 の差し替え・CORS・切断の印・正常停止 ([仕様](../spec/feature/http-server-routing.md)) | `http` |
 | `portus/tls.hpp` | TLS の待ち受け (HTTPS / wss のサーバ側) | (Node の `https`) |
 | `portus/tls_mutual.hpp` | [両端が証明書を示し合う TLS 1.3](../spec/feature/tls-mutual.md)。サービス間の接続用。相手を確かめる関数を渡す | なし |
+| `portus/tls_roots.hpp` | [OS が信頼する認証局](../spec/feature/tls-system-roots.md)を `SSL_CTX` に読ませる。fetch と wss はこれを使う。Windows では、手元に無い根を Windows に聞く | (Node が同梱する認証局) |
 | `portus/http_static.hpp` | [静的配信](../spec/feature/http-content.md)。起動時に列挙したファイルごとの GET/HEAD ルート、MIME 表、`Last-Modified`、単一 `Range`。ディスクを同期で読むので `worker_threads` は 1 以上で使う | なし |
 | `portus/http_cookie.hpp` | [Cookie](../spec/feature/http-content.md) の解析と `Set-Cookie`・削除の組み立て (hono/cookie と同じ規則) | なし |
 | `portus/markup.hpp` | [HTML の組み立て](../spec/feature/html-markup.md)。ひな形をコンパイル時に検査し、値を本文・属性・アドレスのどこに入るかに合わせてエスケープする。C++20 以降が要る | なし |
