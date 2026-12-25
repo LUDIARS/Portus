@@ -2,7 +2,9 @@
 #include "portus/util.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <stdexcept>
 
 #include "civil_date.hpp"
@@ -46,13 +48,24 @@ bool ends_with(std::string_view s, std::string_view suffix) {
 	return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
+//i から続く ASCII を 8 バイトずつ飛ばす。8 バイトに満たない残りと、ASCII でないバイトの手前で止まる
+static std::size_t skip_ascii_words(std::string_view s, std::size_t i) {
+	constexpr std::uint64_t kHighBits = 0x8080808080808080U;
+	std::uint64_t word = 0;
+	for (; s.size() - i >= sizeof(word); i += sizeof(word)) {
+		std::memcpy(&word, s.substr(i).data(), sizeof(word));
+		if ((word & kHighBits) != 0) break;
+	}
+	return i;
+}
+
 bool utf8_valid(std::string_view s) {
 	const std::size_t n = s.size();
 	std::size_t i = 0;
 	while (i < n) {
 		const unsigned char c = static_cast<unsigned char>(s[i]);
 		if (c < 0x80) {
-			++i;
+			i = skip_ascii_words(s, i + 1);
 			continue;
 		}
 		int extra;

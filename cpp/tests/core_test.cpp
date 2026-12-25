@@ -122,6 +122,15 @@ TEST(utf8_and_percent, "UTF-8 の検証とパーセントデコード") {
 	CHECK(!utf8_valid("\xED\xA0\x80"));		//サロゲート
 	CHECK(!utf8_valid("\xF4\x90\x80\x80"));	//U+10FFFF 超
 	CHECK(!utf8_valid("\xE3\x81"));			//途中で切れている
+	//ASCII をまとめて飛ばしても、どの位置の誤りと文字も見落とさない
+	for (std::size_t at = 0; at <= 24; ++at) {
+		const std::string before(at, 'x');
+		for (std::size_t after : { 0, 1, 7, 8, 9 }) {
+			CHECK(utf8_valid(before + "あ" + std::string(after, 'y')));
+			CHECK(!utf8_valid(before + "\xFF" + std::string(after, 'y')));
+			CHECK(!utf8_valid(before + "\xE3\x81" + std::string(after, 'y')));
+		}
+	}
 
 	std::string out;
 	CHECK(percent_decode_strict("%E4%B8%96%E7%95%8C", out));
