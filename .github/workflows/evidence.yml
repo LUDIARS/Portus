@@ -20,11 +20,12 @@ jobs:
           cl /std:c++20 /EHsc .ev\diag.cpp /Fe:diag.exe
       - shell: pwsh
         run: |
+          $ErrorActionPreference = 'Continue'
           'q' | & 'C:\Program Files\Git\usr\bin\openssl.exe' s_client -connect example.com:443 -servername example.com -showcerts 2>$null | Out-File -Encoding ascii chain.pem
           $exe = (Get-ChildItem build -Recurse -Filter probe.exe)[0].FullName
           $env:SSL_CERT_FILE = 'none'; $env:SSL_CERT_DIR = 'none'
           function Have { foreach ($s in 'LocalMachine\Root','LocalMachine\AuthRoot','CurrentUser\Root') { "$s : $((Get-ChildItem Cert:\$s | Where-Object Subject -match 'SSL.com TLS ECC|AAA Cert').Subject -join ' / ')" } }
-          function Forget { foreach ($s in 'LocalMachine\Root','LocalMachine\AuthRoot','CurrentUser\Root','CurrentUser\AuthRoot') { Get-ChildItem Cert:\$s | Where-Object Subject -match 'SSL.com TLS ECC|ISRG|GlobalSign|Sectigo|USERTrust|AAA Cert|DigiCert' | Remove-Item -Force } }
+          function Forget { foreach ($s in 'LocalMachine\AuthRoot','LocalMachine\Root') { Get-ChildItem Cert:\$s | Where-Object Subject -match 'SSL.com TLS ECC|ISRG|GlobalSign|Sectigo|USERTrust|AAA Cert|DigiCert' | Remove-Item -Force -ErrorAction SilentlyContinue } }
           '== auto update off (runner default)'; Forget; & $exe example.com
           # 普通の PC と同じ、取り寄せる設定に戻す (この使い捨ての VM だけ)
           Set-ItemProperty HKLM:\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot DisableRootAutoUpdate 0
