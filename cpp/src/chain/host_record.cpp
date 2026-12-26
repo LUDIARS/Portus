@@ -108,24 +108,33 @@ void ChainHost::saved(const ChainKey& key, std::uint64_t seq, std::int64_t now_m
 	advance(found, now_ms, out);
 }
 
-bool ChainHost::restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out) {
+bool ChainHost::restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out, ChainRestore how) {
 	if (record.operation != operation.operation || record.contract_version != operation.contract_version) return false;
 	if (!is_declared(operation)) return false;
 	if (entries_.contains(record.key) || gone_.contains(record.key)) return false;
-	auto tree = ChainTree::restore(record.envelope, tree_options(operation, kChainMaxUnits), now_ms);
+	//利用者の証明は、前のプロセスのセッションと一緒に失効している。張り直しても、その権限の仕事は再開しない
+	const bool may_go_on = record.subject.empty() && record.cancel_id.empty() && !operation.status_only && record.deadline_ms > now_ms;
+	if (!may_go_on) how = ChainRestore::interrupt;
+	auto tree = ChainTree::restore(record.envelope, tree_options(operation, kChainMaxUnits), now_ms, how);
 	if (!tree) return false;
 	Entry entry(record.subject, operation, record.digest, std::move(*tree));
 	entry.deadline_ms = record.deadline_ms;
-	entry.finished_at_ms = record.finished_at_ms.value_or(now_ms);
+	const bool goes_on = !entry.tree.finished();
+	if (!goes_on) entry.finished_at_ms = record.finished_at_ms.value_or(now_ms);
 	entry.cancel_id = record.cancel_id;
 	entry.saved_seq = record.envelope.seq;
 	const bool was_finished = record.envelope.state != ChainState::pending;
 	entry.values_lost = operation.status_only;
 	if (!entry.values_lost) entry.saved = Shown{ record.envelope, record.envelope.seq };	//値の無い途中の姿は見せず、次の保存を待つ
 	const auto at = entries_.emplace(record.key, std::move(entry)).first;
-	++usage_[record.key.service].records;
+	auto& usage = usage_[record.key.service];
+	++usage.records;
+	if (goes_on) {
+		++active_;
+		++usage.active;
+	}
 	count_bytes(at);
-	if ((operation.status_only && was_finished) || *at->second.finished_at_ms + operation.retain_ms <= now_ms) retire(at, now_ms, out);
+	if ((operation.status_only && was_finished) || (!goes_on && *at->second.finished_at_ms + operation.retain_ms <= now_ms)) retire(at, now_ms, out);
 	else advance(at, now_ms, out);
 	return true;
 }

@@ -158,9 +158,11 @@ public:
 	//  1 つのチェーンの保存は 1 つずつ行う。書けなかったら、record からやり直す
 	std::optional<ChainRecord> record(const ChainKey& key);
 	void saved(const ChainKey& key, std::uint64_t seq, std::int64_t now_ms, ChainHostOutput& out);
-	//起動時に、受付を始める前に呼ぶ。途中だったチェーンは interrupted で終える。偽なら記録が使えない
+	//起動時に、受付を始める前に呼ぶ。偽なら記録が使えない
+	//  途中だったチェーンは interrupted で終える。resume なら、続けられるものは動いたまま戻り、続きは tree で進める。続いたかは tree(key)->finished() で分かる
+	//  利用者のいるもの、取り消されていたもの、期限を過ぎたもの、status_only のものは続けない
 	//  status_only では、終わっていたものは識別の記録だけになり (gone)、途中だったものは、保存が済んでから根の行だけで答える
-	[[nodiscard]] bool restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out);
+	[[nodiscard]] bool restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out, ChainRestore how = ChainRestore::interrupt);
 
 	std::size_t active() const { return active_; }
 	std::size_t retained_bytes() const { return total_bytes_; }
