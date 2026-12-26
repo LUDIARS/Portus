@@ -1,5 +1,5 @@
 # C++ 版 (cpp/) のビルドとテスト。Linux は GCC (サニタイザ付きも) と clang、Windows は MSVC で回す。
-# OpenSSL はランナーが持つもの、Lorica はセットアップ時に用意する。
+# OpenSSL はランナーが持つもの (Windows は 4 でも回す)、Lorica はセットアップ時に用意する。
 name: cpp
 
 on:
@@ -53,9 +53,16 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  # OpenSSL 4 では読むだけになった所がある。サービスが choco で入れる版でも回し、先に気づけるようにする
   windows:
-    name: windows (msvc)
+    name: windows (${{ matrix.config.name }})
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { name: msvc }
+          - { name: "msvc, openssl 4", openssl: 4.1.1 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -69,6 +76,17 @@ jobs:
           cmake -S .ci/lorica -B lorica-build
           cmake --build lorica-build --config Release
           cmake --install lorica-build --config Release --prefix "${{ runner.temp }}/lorica"
+      - name: Install OpenSSL ${{ matrix.config.openssl }}
+        if: matrix.config.openssl
+        run: |
+          choco install openssl --version=${{ matrix.config.openssl }} -y --no-progress
+          $header = Get-ChildItem "$env:ProgramFiles\OpenSSL*\include\openssl\opensslv.h" |
+            Where-Object { Select-String -Path $_ -Pattern 'OPENSSL_VERSION_STR "${{ matrix.config.openssl }}"' -SimpleMatch -Quiet } |
+            Select-Object -First 1
+          if (-not $header) { throw "OpenSSL ${{ matrix.config.openssl }} was not installed" }
+          $root = $header.Directory.Parent.Parent.FullName
+          "OPENSSL_ROOT_DIR=$root" >> $env:GITHUB_ENV
+          "$root\bin" >> $env:GITHUB_PATH
       - name: Configure
         run: cmake -S cpp -B build "-DCMAKE_PREFIX_PATH=${{ runner.temp }}/lorica"
       - name: Build

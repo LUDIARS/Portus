@@ -1,5 +1,6 @@
 // Domain: foundation-runtime
 #include "tls_certificate.hpp"
+#include "certificate_name.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -48,8 +49,7 @@ Certificate make_unsigned(EVP_PKEY* key, const char* name, long not_before, long
 	X509_gmtime_adj(X509_getm_notBefore(certificate.get()), not_before);
 	X509_gmtime_adj(X509_getm_notAfter(certificate.get()), not_after);
 	X509_set_pubkey(certificate.get(), key);
-	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
-	X509_NAME_add_entry_by_txt(X509_get_subject_name(certificate.get()), "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>(name), -1, -1, 0);
+	set_subject(certificate.get(), name);
 	return certificate;
 }
 
