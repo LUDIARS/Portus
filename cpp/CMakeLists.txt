@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(PORTUS_BUILD_TESTS "Build the test runner" ON)
 option(PORTUS_BUILD_FUZZERS "Build the libFuzzer executables (Clang only)" OFF)
 option(PORTUS_BUILD_EXAMPLES "Build the example server" ON)
+option(PORTUS_BUILD_TOOLS "Build the command-line tools" ${PROJECT_IS_TOP_LEVEL})
 # portus::postgres needs libpq. AUTO builds it when libpq is found, ON requires it, OFF skips it.
 set(PORTUS_WITH_POSTGRES "AUTO" CACHE STRING "Build portus::postgres (AUTO, ON or OFF)")
 set_property(CACHE PORTUS_WITH_POSTGRES PROPERTY STRINGS AUTO ON OFF)
@@ -291,6 +292,28 @@ if(PORTUS_BUILD_EXAMPLES)
 	portus_windows_defines(portus_hello)
 endif()
 
+# portus-service-key: サービス間の接続に使う鍵を作る。1 つの実行ファイルにする手順は spec/feature/service-key.md
+if(PORTUS_BUILD_TOOLS)
+	add_library(portus_service_key STATIC
+		tools/service_key/make_key.cpp
+		tools/service_key/private_file_${portus_os}.cpp
+	)
+	target_include_directories(portus_service_key PUBLIC tools/service_key)
+	target_link_libraries(portus_service_key PUBLIC portus)
+	add_executable(portus_service_key_command tools/service_key/main.cpp)
+	set_target_properties(portus_service_key_command PROPERTIES OUTPUT_NAME portus-service-key)
+	target_link_libraries(portus_service_key_command PRIVATE portus_service_key)
+	foreach(target portus_service_key portus_service_key_command)
+		lorica_harden_target(${target})
+		portus_windows_defines(${target})
+		if(MSVC)
+			target_compile_options(${target} PRIVATE /W4)
+		else()
+			target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+		endif()
+	endforeach()
+endif()
+
 if(PORTUS_BUILD_TESTS)
 	enable_testing()
 	add_executable(portus_tests
@@ -356,6 +379,19 @@ if(PORTUS_BUILD_TESTS)
 	lorica_harden_target(portus_tests)
 	portus_windows_defines(portus_tests)
 	add_test(NAME portus_tests COMMAND portus_tests)
+
+	if(TARGET portus_service_key)
+		add_executable(portus_service_key_tests
+			tests/main.cpp
+			tests/service_key/make_key_test.cpp
+			tests/service_key/reading_rights_${portus_os}.cpp
+		)
+		target_include_directories(portus_service_key_tests PRIVATE tests)
+		target_link_libraries(portus_service_key_tests PRIVATE portus_service_key)
+		lorica_harden_target(portus_service_key_tests)
+		portus_windows_defines(portus_service_key_tests)
+		add_test(NAME portus_service_key_tests COMMAND portus_service_key_tests)
+	endif()
 
 	if(TARGET portus_web)
 		add_executable(portus_web_tests

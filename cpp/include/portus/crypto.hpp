@@ -38,6 +38,13 @@ bool ed25519_verify(std::string_view public_key, std::string_view message, std::
 constexpr std::size_t kPemMaxBytes = 64 * 1024;
 std::optional<std::string> ed25519_public_from_pem(std::string_view pem);
 
+//新しい Ed25519 の鍵。private_key は PKCS#8 (BEGIN PRIVATE KEY)、public_key は SPKI (BEGIN PUBLIC KEY)
+struct Ed25519PemPair {
+	std::string private_key;	//秘匿値。ログに出さない
+	std::string public_key;
+};
+Ed25519PemPair ed25519_generate_pem();
+
 //定数時間の比較 (CRYPTO_memcmp)。長さが違えば false (長さは隠さない)
 bool constant_time_equal(std::string_view a, std::string_view b);
 

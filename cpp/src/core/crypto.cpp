@@ -331,6 +331,25 @@ std::optional<std::string> ed25519_public_from_pem(std::string_view pem) {
 	return out;
 }
 
+Ed25519PemPair ed25519_generate_pem() {
+	const PkeyPtr key(EVP_PKEY_Q_keygen(nullptr, nullptr, "ED25519"));
+	if (!key) fail("Ed25519 key generation failed");
+	const auto written = [](const BioPtr& bio, int ok) {
+		char* data = nullptr;
+		const long size = ok == 1 ? BIO_get_mem_data(bio.get(), &data) : 0;
+		if (size <= 0) fail("cannot write a key as PEM");
+		return std::string(data, static_cast<std::size_t>(size));
+	};
+	//秘密鍵の側は、解放するときに中身を消すメモリに書く
+	const BioPtr secret(BIO_new(BIO_s_secmem()));
+	const BioPtr open(BIO_new(BIO_s_mem()));
+	if (!secret || !open) fail("alloc failed");
+	Ed25519PemPair pair;
+	pair.private_key = written(secret, PEM_write_bio_PKCS8PrivateKey(secret.get(), key.get(), nullptr, nullptr, 0, nullptr, nullptr));
+	pair.public_key = written(open, PEM_write_bio_PUBKEY(open.get(), key.get()));
+	return pair;
+}
+
 bool constant_time_equal(std::string_view a, std::string_view b) {
 	if (a.size() != b.size()) return false;
 	if (a.empty()) return true;

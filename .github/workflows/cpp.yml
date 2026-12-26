@@ -93,3 +93,65 @@ jobs:
         run: cmake --build build --config Release
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+
+  # 配る形の portus-service-key。OpenSSL も C++ の実行時も中に入れ、1 つの実行ファイルで動くことを確かめる
+  service-key:
+    name: service-key (${{ matrix.config.name }})
+    runs-on: ${{ matrix.config.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - { name: linux, os: ubuntu-latest, options: "-DCMAKE_EXE_LINKER_FLAGS=-static", tool: portus-service-key }
+          - { name: windows, os: windows-latest, options: "-DOPENSSL_MSVC_STATIC_RT=TRUE -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded", tool: Release/portus-service-key.exe }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: LUDIARS/Lorica
+          ref: 6a7af5db471e7fcbcffed4b769e7ca7f6ea7cf5b # v0.1.0 のあとに入った checked_integer.hpp が要る
+          path: .ci/lorica
+          persist-credentials: false
+      - name: Install OpenSSL
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev dosfstools
+      - name: Install Lorica
+        run: |
+          cmake -S .ci/lorica -B lorica-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build lorica-build --config Release
+          cmake --install lorica-build --config Release --prefix lorica
+      - name: Build
+        run: |
+          cmake -S cpp -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=${{ github.workspace }}/lorica" -DOPENSSL_USE_STATIC_LIBS=TRUE ${{ matrix.config.options }} \
+            -DPORTUS_BUILD_TESTS=OFF -DPORTUS_BUILD_EXAMPLES=OFF -DPORTUS_BUILD_WEB=OFF -DPORTUS_WITH_POSTGRES=OFF
+          cmake --build build --config Release --target portus_service_key_command
+      - name: Check that it is one file
+        if: runner.os == 'Linux'
+        run: |
+          if readelf -d build/${{ matrix.config.tool }} | grep NEEDED; then echo "needs a shared library" >&2; exit 1; fi
+      - name: Check that it is one file
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          $needed = & $dumpbin.FullName /dependents build/${{ matrix.config.tool }} | Where-Object { $_ -match '^\s+\S+\.dll$' } | ForEach-Object { $_.Trim() }
+          $needed
+          if (-not $needed) { throw 'could not read the dependencies' }
+          $extra = $needed | Where-Object { $_ -notin 'KERNEL32.dll', 'ADVAPI32.dll', 'CRYPT32.dll', 'USER32.dll', 'WS2_32.dll', 'bcrypt.dll' }
+          if ($extra) { throw "needs more than Windows itself: $extra" }
+      - name: Try it with another user
+        if: runner.os == 'Linux'
+        run: sh cpp/tests/service_key/other_user.sh build/${{ matrix.config.tool }}
+      - name: Try it with another user
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cpp/tests/service_key/other_user.ps1 build/${{ matrix.config.tool }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portus-service-key-${{ matrix.config.name }}
+          path: build/${{ matrix.config.tool }}
+          if-no-files-found: error

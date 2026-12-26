@@ -33,6 +33,7 @@
     { "glob": "cpp/src/web/**", "layer": "application" },
     { "glob": "cpp/include/portus/web/**", "layer": "application" },
     { "glob": "cpp/tools/web/**", "layer": "infrastructure" },
+    { "glob": "cpp/tools/service_key/**", "layer": "presentation" },
 
     { "glob": "cpp/src/http/**", "layer": "domain-logic" },
     { "glob": "cpp/src/ws/**", "layer": "domain-logic" },

@@ -12,6 +12,8 @@
 | `portus/service_session.hpp` | `ServiceSession`。自分の糸で認証局とのセッションを保ち、一覧が変わるたびに `ServiceTrust` を差し替え、ほかのサービスを呼ぶ資格を取る (`token_for`)。利用者の証明の取り寄せ (`proof_for`)、ログアウトの知らせ (`end_login`)、確かめ (`subject_for`) も持つ |
 | `portus/tls_mutual.hpp` | `tls_self_signed` が、秘密鍵から自分の証明書を作る。`tls_public_key_sha256` が、公開鍵だけの PEM から登録の指紋を作る |
 
+鍵は [`portus-service-key`](service-key.md) で作る。
+
 ## 使い方
 
 1. `ServiceTrust` を、自分のサービスコードと、認証局の名前と鍵の指紋で作る。指紋は設定で渡す。

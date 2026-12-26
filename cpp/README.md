@@ -70,6 +70,8 @@ ctest --test-dir cpp/build --output-on-failure    # 外部サービス不要
 
 サービス側からは `add_subdirectory(<portus>/cpp)` して `target_link_libraries(app PRIVATE portus::portus)`。
 
+サービス間の接続に使う鍵は、道具 [`portus-service-key`](../spec/feature/service-key.md) で作る (`PORTUS_BUILD_TOOLS`。Portus だけをビルドするときに既定で入る)。
+
 PostgreSQL 接続層 `portus::postgres` は libpq が要る任意ターゲット。`PORTUS_WITH_POSTGRES` が `AUTO` (既定) なら libpq が見つかったときだけ作り、`ON` なら必須 (見つからなければ構成を失敗させる)、`OFF` なら作らない。`portus::portus` は libpq に依存しない。Windows では `-DPostgreSQL_ROOT="C:/Program Files/PostgreSQL/<版>"` を渡す (テストの実行時に `libpq.dll` の場所を `PATH` の先頭に足す。`AUTO` で DLL が見つからなければ `PATH` を変えずに続け、`ON` なら構成を失敗させる)。テストは別の実行ファイル `portus_postgres_tests` (DB 不要)。実 DB を使う `portus_postgres_live_tests` は `-DPORTUS_POSTGRES_LIVE_TESTS=ON` のときだけ CTest に載り、接続先を実行時の `PORTUS_POSTGRES_TEST_URL` から読む。
 
 | 環境 | 状態 |
