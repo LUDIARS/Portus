@@ -52,6 +52,7 @@ add_library(portus STATIC
 	src/core/tls_client.cpp
 	src/core/tls_identity.cpp
 	src/core/tls_mutual.cpp
+	src/core/tls_self_signed.cpp
 	src/core/tls_roots.cpp
 	src/core/tls_roots_${portus_os}.cpp
 	src/core/util.cpp
@@ -150,6 +151,9 @@ add_library(portus STATIC
 	src/chain/json_text.cpp
 	src/chain/json_screen.cpp
 	src/chain/json_line.cpp
+	src/service/register.cpp
+	src/service/trust.cpp
+	src/service/session.cpp
 	src/redis/resp.cpp
 	src/redis/client.cpp
 	src/mqtt/packet.cpp
@@ -297,6 +301,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/crypto_test.cpp
 		tests/text_test.cpp
 		tests/paseto_test.cpp
+		tests/paseto_sign.cpp
 		tests/paseto_refresh_test.cpp
 		tests/file_follow_test.cpp
 		tests/log_test.cpp
@@ -332,6 +337,8 @@ if(PORTUS_BUILD_TESTS)
 		tests/chain_duplex_test.cpp
 		tests/chain_status_only_test.cpp
 		tests/chain_json_test.cpp
+		tests/service_trust_test.cpp
+		tests/service_session_test.cpp
 	)
 	# augur/contract_runtime.hpp の inline 関数 (mtime_ms・utf8_path) は機能検査マクロで本体が変わる。
 	# libportus (C++23) と同じ実行ファイルへ入れる TU は libportus と同じ標準で読み、定義を 1 つにする (ODR)。

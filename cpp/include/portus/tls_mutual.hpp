@@ -62,5 +62,11 @@ private:
 
 //証明書 (PEM) の公開鍵の指紋。TlsPeerView::key_sha256 と同じ値で、相手の登録に使う。読めなければ空
 [[nodiscard]] std::optional<std::string> tls_key_sha256(std::string_view certificate_pem);
+//公開鍵だけの PEM (BEGIN PUBLIC KEY) の指紋。上と同じ値。秘密鍵の PEM は受けない。読めなければ空
+[[nodiscard]] std::optional<std::string> tls_public_key_sha256(std::string_view public_key_pem);
+
+//秘密鍵から、自分の証明書を作る (PEM)。鍵が読めない・Ed25519 でないなら std::invalid_argument
+//  相手は指紋だけで確かめるので、証明書は配らず、起動のたびに作ればよい。期限は 10 年で、鍵の期限は登録の側が持つ
+[[nodiscard]] std::string tls_self_signed(std::string_view private_key_pem);
 
 }
