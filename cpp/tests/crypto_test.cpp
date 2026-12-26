@@ -1,5 +1,6 @@
 // Domain: foundation-runtime
 #include "portus/crypto.hpp"
+#include "certificate_name.hpp"
 #include "test.hpp"
 
 #include <openssl/bio.h>
@@ -90,10 +91,8 @@ std::string certificate_pem(EVP_PKEY* key) {
 	X509_gmtime_adj(X509_getm_notBefore(cert.get()), 0);
 	X509_gmtime_adj(X509_getm_notAfter(cert.get()), 3600);
 	X509_set_pubkey(cert.get(), key);
-	X509_NAME* name = X509_get_subject_name(cert.get());
-	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): OpenSSL の C API へ渡すバイト型への読み替え (§C2.5)
-	X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("portus-test"), -1, -1, 0);
-	X509_set_issuer_name(cert.get(), name);
+	testing::set_subject(cert.get(), "portus-test");
+	X509_set_issuer_name(cert.get(), X509_get_subject_name(cert.get()));
 	if (X509_sign(cert.get(), key, nullptr) <= 0) testing::report_failure(__FILE__, __LINE__, "certificate signing failed");
 	Bio bio = memory_bio();
 	PEM_write_bio_X509(bio.get(), cert.get());
