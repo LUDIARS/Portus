@@ -303,6 +303,13 @@ void ChainHost::revoke_subject(const std::string& subject, std::int64_t now_ms, 
 	}
 }
 
+bool ChainHost::has_work_for(const std::string& subject) const {
+	return std::any_of(entries_.begin(), entries_.end(), [&](const auto& item) {
+		const Entry& entry = item.second;
+		return entry.subject == subject && (!entry.tree.finished() || entry.target || !entry.waiting.empty());
+	});
+}
+
 void ChainHost::revoke_all_subjects(std::int64_t now_ms, ChainHostOutput& out) {
 	for (auto at = entries_.begin(); at != entries_.end(); ++at) {
 		if (at->second.subject.empty()) continue;

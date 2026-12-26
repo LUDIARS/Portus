@@ -1,6 +1,6 @@
 {
   "name": "service-access",
-  "description": "サービスどうしの相互認証。登録の一覧から接続の相手と要求の資格を確かめ、認証局 (Cernere) との常時セッションで一覧と資格を受け取り続ける。運び方は持たない。",
+  "description": "サービスどうしの相互認証。登録の一覧から接続の相手と要求の資格を確かめ、認証局 (Cernere) との常時セッションで一覧と資格を受け取り続ける。利用者の証明の取り寄せと、失効していないことの確かめも持つ。運び方は持たない。",
   "presetRules": [],
   "templateRules": [],
   "membership": [
@@ -11,7 +11,7 @@
       "pathPattern": "(^|/)cpp/include/portus/service_(?:trust|session)\\.hpp$"
     },
     {
-      "pathPattern": "(^|/)cpp/tests/service_(?:trust|session)_test\\.cpp$"
+      "pathPattern": "(^|/)cpp/tests/service_(?:trust|session|subject)_test\\.cpp$"
     },
     {
       "pathPattern": "(^|/)spec/feature/service-access\\.md$"

@@ -5,7 +5,20 @@
 #include <map>
 #include <utility>
 
+#include "portus/text.hpp"
+
 namespace portus {
+
+namespace {
+
+constexpr std::size_t kMaxLoginBytes = 256;
+constexpr std::size_t kMaxActions = 32;	//1 つの証明に委ねられる操作の数
+
+}
+
+bool ServiceSubject::allows(std::string_view action) const {
+	return std::find(actions.begin(), actions.end(), action) != actions.end();
+}
 
 struct ServiceTrust::Known {
 	std::string revision;
@@ -55,21 +68,45 @@ std::optional<std::string> ServiceTrust::service_for_key(std::string_view key_sh
 	return owner->second;
 }
 
-bool ServiceTrust::accepts(const ServiceCall& call, std::optional<std::int64_t> now_ms) const {
+std::optional<Json> ServiceTrust::open_token(const ServiceCall& call, std::string_view token, std::string_view kind, std::string_view caller_claim,
+	std::optional<std::int64_t> now_ms) const {
 	const auto now = known();
 	const ServicePeer* peer = now->find(call.connected_service);
-	if (!peer || !peer->inbound) return false;
+	if (!peer || !peer->inbound) return std::nullopt;
 	//接続した後に鍵が外れた相手も、ここで止まる
-	if (std::find(peer->keys.begin(), peer->keys.end(), call.connected_key) == peer->keys.end()) return false;
+	if (std::find(peer->keys.begin(), peer->keys.end(), call.connected_key) == peer->keys.end()) return std::nullopt;
 	PasetoVerifyOptions options;
 	options.now_ms = now_ms;
 	options.audience = self_;
-	const auto verified = now->signing_keys.verify_any(call.service_auth, options);
-	if (!verified) return false;
+	auto verified = now->signing_keys.verify_any(token, options);
+	if (!verified) return std::nullopt;
 	const Json& claims = verified->payload;
-	return claims.at("kind").as_string() == "service" && claims.at("exp").is_string() && claims.at("sub").as_string() == call.connected_service
+	const bool fits = claims.at("kind").as_string() == kind && claims.at("exp").is_string() && claims.at(caller_claim).as_string() == call.connected_service
 		&& claims.at("cnf").at("spki").as_string() == call.connected_key
 		&& claims.at("gen").is_number() && claims.at("gen").as_number() == static_cast<double>(peer->generation);
+	if (!fits) return std::nullopt;
+	return std::move(verified->payload);
+}
+
+bool ServiceTrust::accepts(const ServiceCall& call, std::optional<std::int64_t> now_ms) const {
+	return open_token(call, call.service_auth, "service", "sub", now_ms).has_value();
+}
+
+std::optional<ServiceSubject> ServiceTrust::read_subject(const ServiceCall& call, std::string_view subject_auth, std::optional<std::int64_t> now_ms) const {
+	const auto claims = open_token(call, subject_auth, "user_for_service", "act", now_ms);
+	if (!claims) return std::nullopt;
+	ServiceSubject out;
+	out.user = claims->at("sub").as_string();
+	out.login = claims->at("login").as_string();
+	out.expires_at_ms = parse_iso8601_ms(claims->at("exp").as_string()).value_or(0);
+	const Json& actions = claims->at("actions");
+	if (out.user.empty() || out.login.empty() || out.login.size() > kMaxLoginBytes || !actions.is_array()) return std::nullopt;
+	if (actions.items().empty() || actions.items().size() > kMaxActions) return std::nullopt;
+	for (const Json& action : actions.items()) {
+		if (!action.is_string() || action.as_string().empty()) return std::nullopt;
+		out.actions.push_back(action.as_string());
+	}
+	return out;
 }
 
 bool ServiceTrust::may_call(std::string_view service) const {

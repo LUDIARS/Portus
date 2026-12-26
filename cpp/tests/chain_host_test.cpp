@@ -732,3 +732,17 @@ TEST(chain_host_answer_only, "chain_host: HTTPS の要求には答えるだけ�
 	const auto sent = take(out);
 	CHECK(sent.size() == 1 && sent[0].connection == 2 && sent[0].kind == ServiceFrameKind::push);
 }
+
+TEST(chain_host_work_for, "chain_host: 利用者の仕事が残っているかは、終わっていないか、まだ届けていないチェーンで決まる") {
+	ChainHost host;
+	ChainHostOutput out;
+	CHECK(!host.has_work_for("user-1"));
+	CHECK(started(host.accept(kUser, operation(), context(), kDigest, to(1, 12), 0, out)));
+	CHECK(host.has_work_for("user-1"));
+	CHECK(!host.has_work_for("user-2"));
+	host.set_writable(1, false, 0, out);
+	complete(host, begin(host), 1, out);
+	CHECK(host.has_work_for("user-1"));	//終わったが、送れないので答えがまだ届いていない
+	host.set_writable(1, true, 2, out);
+	CHECK(!host.has_work_for("user-1"));
+}
