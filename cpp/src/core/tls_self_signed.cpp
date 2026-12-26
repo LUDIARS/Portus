@@ -35,19 +35,25 @@ struct FreeNumber {
 	void operator()(BIGNUM* number) const noexcept { BN_free(number); }
 };
 
+struct FreeName {
+	void operator()(X509_NAME* name) const noexcept { X509_NAME_free(name); }
+};
+
 bool fill(X509& certificate, EVP_PKEY& key) {
 	const std::unique_ptr<BIGNUM, FreeNumber> serial(BN_new());
-	X509_NAME* name = X509_get_subject_name(&certificate);
+	//証明書の中の名前は OpenSSL 4 では書き換えられない。自分の名前を作って写す
+	const std::unique_ptr<X509_NAME, FreeName> name(X509_NAME_new());
 	//名前は誰も読まない。相手は鍵の指紋で決まる
 	constexpr unsigned char kName[] = "ludiars-service";
-	return serial && BN_rand(serial.get(), kSerialBits, BN_RAND_TOP_ANY, BN_RAND_BOTTOM_ANY) == 1
+	return serial && name && BN_rand(serial.get(), kSerialBits, BN_RAND_TOP_ANY, BN_RAND_BOTTOM_ANY) == 1
 		&& BN_to_ASN1_INTEGER(serial.get(), X509_get_serialNumber(&certificate)) != nullptr
 		&& X509_set_version(&certificate, 2) == 1
 		//相手の時計が少し遅れていても、有効期間の内に入るようにする
 		&& X509_gmtime_adj(X509_getm_notBefore(&certificate), -kDaySeconds) != nullptr
 		&& X509_time_adj_ex(X509_getm_notAfter(&certificate), kLifetimeDays, 0, nullptr) != nullptr
-		&& X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, kName, static_cast<int>(sizeof(kName) - 1), -1, 0) == 1
-		&& X509_set_issuer_name(&certificate, name) == 1
+		&& X509_NAME_add_entry_by_txt(name.get(), "CN", MBSTRING_ASC, kName, static_cast<int>(sizeof(kName) - 1), -1, 0) == 1
+		&& X509_set_subject_name(&certificate, name.get()) == 1
+		&& X509_set_issuer_name(&certificate, name.get()) == 1
 		&& X509_set_pubkey(&certificate, &key) == 1
 		&& X509_sign(&certificate, &key, nullptr) > 0;	//Ed25519 はハッシュを別に選ばない
 }
