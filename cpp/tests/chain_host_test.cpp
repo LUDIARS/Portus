@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "portus/cbor.hpp"
+#include "portus/chain_call.hpp"
 #include "test.hpp"
 
 using portus::ChainAdmission;
@@ -21,6 +22,7 @@ using portus::ChainKey;
 using portus::ChainOperation;
 using portus::ChainPeer;
 using portus::ChainState;
+using portus::ChainTree;
 using portus::Json;
 using portus::ServiceFrameKind;
 using portus::UnitEffect;
@@ -484,6 +486,70 @@ TEST(chain_host_resume, "chain_host: 再起動をはさんで続けたチェー�
 	CHECK(overdue.restore(record, operation(true), record.deadline_ms, out, portus::ChainRestore::resume));
 	CHECK(overdue.tree(kKey)->finished());
 	CHECK_EQ(overdue.active(), 0u);
+}
+
+TEST(chain_host_rebuild, "chain_host: 作り直して続けたチェーンに単位を足せ、呼んだ側はつなぎ直して終わりまで受け取る") {
+	ChainOperation declared = operation(true);
+	declared.required_units = 3;
+	const auto saved = [](ChainHost& host, std::int64_t now_ms, ChainHostOutput& out) { host.saved(kKey, host.record(kKey)->envelope.seq, now_ms, out); };
+	ChainHostOutput out;
+	ChainHost before;
+	CHECK(started(before.accept(kPeer, declared, context(), kDigest, to(1, 12), 0, out)));
+	(void)begin(before);
+	before.flush(kKey, 0, out);
+	saved(before, 0, out);
+	before.poll(1000, out);
+	portus::ChainCall call(context(), { 1000, 60000, 2000 }, 0);
+	for (const auto& sent : take(out)) CHECK_EQ(call.apply(sent.envelope, 1000), portus::ChainCall::Applied::advanced);
+	const auto record = *before.record(kKey);
+
+	//止まっている間に 1 つ目が終わり、次が始まっていた
+	const auto build = [](ChainTree& tree) {
+		CHECK_EQ(tree.start("1", 0), ChainChange::ok);
+		const auto work = tree.add("1", running("work"), 0).unit;
+		CHECK_EQ(tree.finish(work, 1500), ChainChange::ok);
+		CHECK_EQ(tree.add("1", running("next"), 1500).change, ChainChange::ok);
+	};
+	ChainHost host;
+	CHECK(host.rebuild(record, declared, build, 2000, out));
+	CHECK(!host.rebuild(record, declared, build, 2000, out));
+	CHECK_EQ(host.active(), 1u);
+	CHECK(out.save.size() == 1 && out.frames.empty());
+	out = {};
+	CHECK(!host.read(kPeer, call.read_request(), to(2, 1), 2000, out).has_value());
+	saved(host, 2000, out);
+	complete(host, "1.2", 2200, out);
+	saved(host, 2200, out);
+	for (const auto& sent : take(out)) CHECK(call.apply(sent.envelope, 2200) != portus::ChainCall::Applied::broken);
+	CHECK_EQ(call.state(), ChainState::succeeded);
+	CHECK_EQ(call.units().size(), 3u);
+	CHECK_EQ(host.active(), 0u);
+
+	//止まっている間に全部終わっていてもよい
+	ChainHost done;
+	out = {};
+	CHECK(done.rebuild(record, declared, [&](ChainTree& tree) {
+		build(tree);
+		CHECK_EQ(tree.finish("1.2", 1600), ChainChange::ok);
+		CHECK_EQ(tree.set_data(Json::object(), 1600), ChainChange::ok);
+		CHECK_EQ(tree.finish("1", 1600), ChainChange::ok);
+	}, 2000, out));
+	CHECK_EQ(done.active(), 0u);
+	CHECK(done.record(kKey)->finished_at_ms.has_value());
+
+	//続けられないものは偽で、何も残らない。restore で終える
+	auto cancelled = record;
+	cancelled.cancel_id = "x-1";
+	auto personal = record;
+	personal.subject = "user-1";
+	ChainHost none;
+	CHECK(!none.rebuild(cancelled, declared, build, 2000, out));
+	CHECK(!none.rebuild(personal, declared, build, 2000, out));
+	CHECK(!none.rebuild(record, declared, build, record.deadline_ms, out));
+	CHECK(!none.rebuild(*done.record(kKey), declared, build, 2000, out));
+	CHECK(!none.rebuild(record, declared, [](ChainTree&) {}, 2000, out));
+	CHECK(none.tree(kKey) == nullptr);
+	CHECK(none.restore(record, declared, 2000, out));
 }
 
 TEST(chain_host_resume_subject, "chain_host: 利用者のいるチェーンは、続けると言っても interrupted で終え、同じ利用者だけが読める") {

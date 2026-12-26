@@ -164,6 +164,12 @@ public:
 	//  利用者のいるもの、取り消されていたもの、期限を過ぎたもの、status_only のものは続けない
 	//  status_only では、終わっていたものは識別の記録だけになり (gone)、途中だったものは、保存が済んでから根の行だけで答える
 	[[nodiscard]] bool restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out, ChainRestore how = ChainRestore::interrupt);
+	//起動時に、受付を始める前に呼ぶ。途中だったチェーンの木を、サービスが自分の記録から作り直して続ける。後から単位を足す仕事に使う
+	//  build は、根が accepted だけの木を、止まる前と同じ順に組み立てる (単位の番号は足した順に付く)。止まっている間に終わっていれば、終わりまで進めてよい
+	//  足せる単位は、宣言の required_units までか、保存した数まで。相手は、変わった所だけを続きの番号で受け取る
+	//  resume が続けないものと、終わっていたものと、作り直した木が保存した姿の続きにならないとき (ChainTree::continue_from) は偽。restore で終える
+	[[nodiscard]] bool rebuild(const ChainRecord& record, const ChainOperation& operation, const std::function<void(ChainTree& tree)>& build,
+		std::int64_t now_ms, ChainHostOutput& out);
 
 	std::size_t active() const { return active_; }
 	std::size_t retained_bytes() const { return total_bytes_; }
@@ -221,6 +227,8 @@ private:
 	using Entries = std::map<ChainKey, Entry>;
 
 	ChainTreeOptions tree_options(const ChainOperation& operation, std::size_t unit_limit) const;
+	bool can_take_back(const ChainRecord& record, const ChainOperation& operation) const;
+	Entries::iterator take_back(const ChainRecord& record, const ChainOperation& operation, ChainTree tree, bool goes_on);
 	std::optional<ChainError> refusal(const ChainKey& key, const ChainOperation& operation, const ChainContext& context, std::int64_t now_ms) const;
 	std::optional<ChainError> find_for(const ChainPeer& peer, const ChainKey& key, Entries::iterator& found);
 	static bool visible_to(const std::string& owner, const ChainPeer& peer) { return owner.empty() || owner == peer.subject; }

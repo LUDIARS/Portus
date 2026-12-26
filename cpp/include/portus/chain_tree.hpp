@@ -61,6 +61,9 @@ public:
 	//  続ける木では、動いていた単位は自分の分が終わっていないものとして残り、始めていない単位は take_ready に出直す。単位はもう足せない
 	//  封筒に無いことは戻らない。どの単位も必須 (required) になり、終わる前に呼んだ cancel と、子を待っている単位の finish・fail は忘れる
 	static std::optional<ChainTree> restore(const ChainEnvelope& saved, const ChainTreeOptions& options, std::int64_t now_ms, ChainRestore how = ChainRestore::interrupt);
+	//作り直した木を、保存しておいた封筒の続きにする。同じ行は前の番号のまま、変わった行と新しい行は続きの番号になる
+	//  保存した単位が無い、名前か key が違う、終わっていた単位の終わり方が違う、のどれかなら偽。相手はもう受け取っているかもしれないので、この木は使わない
+	[[nodiscard]] bool continue_from(const ChainEnvelope& saved);
 
 	struct Added {
 		ChainChange change = ChainChange::ok;

@@ -1,6 +1,7 @@
 // Domain: service-chain
 //取消・期限・失効・再起動で、木を止める
 #include <algorithm>
+#include <utility>
 
 #include "portus/chain_tree.hpp"
 
@@ -87,6 +88,31 @@ bool ChainTree::can_resume() const {
 void ChainTree::resume() {
 	options_.unit_limit = nodes_.size();
 	for (std::size_t index = 0; index < nodes_.size(); ++index) queue_ready(index);
+}
+
+bool ChainTree::continue_from(const ChainEnvelope& saved) {
+	if (saved.chain != chain_ || saved.call != call_) return false;
+	std::vector<bool> kept(nodes_.size());
+	for (const ChainUnit& row : saved.trace) {
+		const auto index = index_of(row.unit);
+		if (!index) return false;
+		ChainUnit& mine = nodes_[*index].row;
+		if (mine.name != row.name || mine.key != row.key) return false;
+		const std::uint64_t made = std::exchange(mine.seq, row.seq);
+		//終わった単位の行は、相手がもう持っていれば読み直されない。値や時刻が少し違っても、番号は変えない
+		if (is_terminal(row.status) && mine.status != row.status) return false;
+		kept[*index] = is_terminal(row.status) || mine == row;
+		if (!kept[*index]) mine.seq = made;
+	}
+	std::vector<ChainUnit*> newer;
+	for (std::size_t index = 0; index < nodes_.size(); ++index) {
+		if (!kept[index]) newer.push_back(&nodes_[index].row);
+	}
+	std::sort(newer.begin(), newer.end(), [](const ChainUnit* a, const ChainUnit* b) { return a->seq < b->seq; });
+	seq_ = saved.seq;
+	for (ChainUnit* row : newer) row->seq = ++seq_;
+	urgent_seq_ = seq_;
+	return true;
 }
 
 std::optional<ChainTree> ChainTree::restore(const ChainEnvelope& saved, const ChainTreeOptions& options, std::int64_t now_ms, ChainRestore how) {
