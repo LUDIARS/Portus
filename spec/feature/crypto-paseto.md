@@ -34,6 +34,8 @@ Actio も同じ PASETO 検証と公開鍵の定期取得を使う予定 (Aedilis
 bool ed25519_verify(std::string_view public_key, std::string_view message, std::string_view signature);
 constexpr std::size_t kPemMaxBytes = 64 * 1024;
 std::optional<std::string> ed25519_public_from_pem(std::string_view pem);
+struct Ed25519PemPair { std::string private_key; std::string public_key; };
+Ed25519PemPair ed25519_generate_pem();
 bool constant_time_equal(std::string_view a, std::string_view b);
 std::string base64_decode_lenient(std::string_view text);
 bool base64url_decode_strict(std::string_view text, std::string& out);
@@ -114,6 +116,7 @@ Node の `+${added}` は 32 バイトの鍵を `keyCache.set` するたびに数
   3. `CERTIFICATE` (X.509) を `d2i_X509` し、`X509_get_pubkey`
   4. どれも無ければ `PEM_read_bio_PrivateKey` (`PRIVATE KEY` など) で秘密鍵を読み、公開鍵を取り出す
 - 鍵が Ed25519 (`EVP_PKEY_is_a(key, "ED25519")`) なら生の 32 バイトを返す。他の鍵種・読めない PEM・暗号化された秘密鍵は nullopt。Node の `isValidPublicKeyPem` は `ed25519_public_from_pem(pem).has_value()` に当たり、Ed25519 の証明書・PKCS#8 秘密鍵の PEM も受ける (既存の登録行を読めるようにするため)
+- `ed25519_generate_pem` は新しい鍵を OpenSSL の `EVP_PKEY_Q_keygen` で作り、PKCS#8 と SPKI の PEM で返す。使うのは [サービスの鍵を作る道具](service-key.md)
 - PEM のブロックの前後にある説明文は読み飛ばす (OpenSSL の PEM 読み取りと同じ)
 - `PEM_bytes_read_bio` が確保した DER は、写しの確保が例外で抜けても解放する (RAII で持つ)
 
