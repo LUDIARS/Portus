@@ -443,6 +443,54 @@ TEST(chain_tree_restore, "chain_tree: 保存した封筒から戻すと、終端
 	CHECK(!ChainTree::restore(ChainEnvelope{ "c", "1", 1, ChainState::pending, {}, {} }, options(), 1).has_value());
 }
 
+TEST(chain_tree_resume, "chain_tree: 続けると言えば、動いていた単位は動いたまま戻り、終わりまで進む。分からない木は interrupted で終える") {
+	const auto resumed = [](const ChainTree& tree) { return *ChainTree::restore(tree.envelope(), options(), 9, portus::ChainRestore::resume); };
+	ChainTree tree = started();
+	const auto a = add(tree, "1", spec("a", "", true));
+	const auto b = add(tree, "1", spec("b", a, true));
+	const auto c = add(tree, "1", spec("c", b));
+	CHECK_EQ(tree.set_data(Json::object({ { "n", 1 } }), 1), ChainChange::ok);
+	CHECK_EQ(tree.finish(a, 1), ChainChange::ok);
+	CHECK_EQ(tree.start(b, 1), ChainChange::ok);
+	ChainTree on = resumed(tree);
+	CHECK(on.envelope() == tree.envelope());
+	CHECK(on.take_ready().empty());	//b は動いていて、c はそれを待つ
+	CHECK_EQ(on.add("1", spec("d"), 10).change, ChainChange::limit);
+	on = resumed(tree);
+	CHECK_EQ(on.finish(b, 10), ChainChange::ok);
+	CHECK(on.take_ready() == std::vector<std::string>{ c });
+	//始める前に止まっても、始めてよい単位が出直す
+	on = resumed(on);
+	CHECK(on.take_ready() == std::vector<std::string>{ c });
+	CHECK_EQ(on.start(c, 11), ChainChange::ok);
+	CHECK_EQ(on.finish(c, 12), ChainChange::ok);
+	CHECK_EQ(on.finish("1", 12), ChainChange::ok);
+	CHECK_EQ(on.state(), ChainState::succeeded);
+	check_envelope(on);
+
+	//続けた後は、どの単位も必須として扱う
+	ChainTree optional = started();
+	const auto extra = add(optional, "1", optional_spec("a"));
+	CHECK_EQ(optional.start(extra, 1), ChainChange::ok);
+	on = resumed(optional);
+	CHECK_EQ(on.set_data(Json::object(), 10), ChainChange::ok);
+	CHECK_EQ(on.fail(extra, ChainProblem{ "broken", false, {} }, UnitEffect::none, 10), ChainChange::ok);
+	CHECK_EQ(on.finish("1", 10), ChainChange::ok);
+	CHECK_EQ(on.state(), ChainState::failed);
+
+	//必須だったかが分からない失敗
+	ChainTree failed = started();
+	const auto broken = add(failed, "1", spec("a", "", true));
+	CHECK_EQ(failed.fail(broken, ChainProblem{ "broken", false, {} }, UnitEffect::none, 1), ChainChange::ok);
+	CHECK_EQ(resumed(failed).find("1")->error->kind, "interrupted");
+	//ほかのサービスを呼んでいる途中
+	ChainTree calling = started();
+	const auto call = add(calling, "1", call_spec("start", 4));
+	CHECK_EQ(resumed(calling).state(), ChainState::failed);
+	CHECK_EQ(calling.start(call, 1), ChainChange::ok);
+	CHECK_EQ(resumed(calling).find(call)->error->kind, "interrupted");
+}
+
 TEST(chain_tree_value_shape, "chain_tree: 封筒に入れると受け手の上限を超える値を、入れる前に断る") {
 	const auto nested = [](int levels) {
 		Json value = 1;

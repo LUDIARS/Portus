@@ -435,6 +435,84 @@ TEST(chain_host_revoked, "chain_host: 失効したら以後の結果を送らず
 	CHECK(out.frames.size() == 1 && out.frames[0].kind == ServiceFrameKind::error && out.frames[0].error == ChainError::unauthenticated);
 }
 
+TEST(chain_host_resume, "chain_host: 再起動をはさんで続けたチェーンは、続きの番号で終わりまで届く") {
+	ChainHostOutput out;
+	const auto saved = [&out](ChainHost& host, std::int64_t now_ms) {
+		host.saved(kKey, host.record(kKey)->envelope.seq, now_ms, out);
+		out.save.clear();
+	};
+	const std::string digest = portus::chain_request_digest(0x7001, 1, Json::object());
+	ChainHost before;
+	CHECK(started(before.accept(kPeer, operation(true), context(), digest, to(1, 12), 0, out)));
+	const auto unit = begin(before);
+	before.flush(kKey, 0, out);
+	saved(before, 0);
+	const auto record = *before.record(kKey);
+	out = {};
+
+	ChainHost host;
+	CHECK(host.restore(record, operation(true), 2000, out, portus::ChainRestore::resume));
+	CHECK_EQ(host.active(), 1u);
+	CHECK(!host.tree(kKey)->finished());
+	CHECK(out.save.empty() && out.frames.empty());	//変わったことは無い
+	//つなぎ直した相手が、続きを待つ
+	CHECK(!host.read(kPeer, { "c-81", "1", record.envelope.seq }, to(2, 1), 2100, out).has_value());
+	complete(host, unit, 2200, out);
+	saved(host, 2200);
+	const auto sent = take(out);
+	CHECK(!sent.empty() && sent.back().envelope.state == ChainState::succeeded && sent.back().envelope.seq > record.envelope.seq);
+	CHECK_EQ(host.active(), 0u);
+
+	//期限は元の要求のまま
+	ChainHost late;
+	out = {};
+	CHECK(late.restore(record, operation(true), 2000, out, portus::ChainRestore::resume));
+	late.poll(record.deadline_ms, out);
+	CHECK(late.tree(kKey)->finished());
+	CHECK_EQ(late.active(), 0u);
+
+	//取り消した後のものは続けない
+	auto cancelled = record;
+	cancelled.cancel_id = "x-1";
+	ChainHost third;
+	CHECK(third.restore(cancelled, operation(true), 2000, out, portus::ChainRestore::resume));
+	CHECK(third.tree(kKey)->finished());
+	CHECK_EQ(third.active(), 0u);
+
+	//期限を過ぎてから起動したら続けない
+	ChainHost overdue;
+	CHECK(overdue.restore(record, operation(true), record.deadline_ms, out, portus::ChainRestore::resume));
+	CHECK(overdue.tree(kKey)->finished());
+	CHECK_EQ(overdue.active(), 0u);
+}
+
+TEST(chain_host_resume_subject, "chain_host: 利用者のいるチェーンは、続けると言っても interrupted で終え、同じ利用者だけが読める") {
+	ChainHostOutput out;
+	ChainHost before;
+	CHECK(started(before.accept(kUser, operation(true), context(), portus::chain_request_digest(0x7001, 1, Json::object()), to(1, 12), 0, out)));
+	(void)begin(before);
+	before.flush(kKey, 0, out);
+	const auto record = *before.record(kKey);
+	CHECK_EQ(record.subject, kUser.subject);
+
+	//証明がまた有効になっていても同じ
+	portus::ChainHostOptions options;
+	options.subject_valid = [](const std::string&) { return true; };
+	ChainHost host(options);
+	out = {};
+	CHECK(host.restore(record, operation(true), 2000, out, portus::ChainRestore::resume));
+	CHECK(host.tree(kKey)->finished());
+	CHECK_EQ(host.tree(kKey)->find("1")->error->kind, "interrupted");
+	CHECK(host.tree(kKey)->take_ready().empty());
+	CHECK_EQ(host.active(), 0u);
+	host.saved(kKey, host.record(kKey)->envelope.seq, 2000, out);
+	out = {};
+	CHECK(host.read(kPeer, { "c-81", "1", 0 }, to(2, 1), 2100, out).has_value());
+	CHECK(!host.read(kUser, { "c-81", "1", 0 }, to(2, 2), 2100, out).has_value());
+	const auto sent = take(out);
+	CHECK(!sent.empty() && sent.back().envelope.state == ChainState::failed);
+}
+
 TEST(chain_host_durable, "chain_host: durable は保存が済むまで何も送らず、再起動の後は interrupted を続きの番号で返す") {
 	ChainHostOutput out;
 	std::string stored;

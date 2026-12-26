@@ -1,5 +1,7 @@
 // Domain: service-chain
 //取消・期限・失効・再起動で、木を止める
+#include <algorithm>
+
 #include "portus/chain_tree.hpp"
 
 namespace portus {
@@ -72,7 +74,22 @@ std::vector<std::string> ChainTree::take_stops() {
 	return out;
 }
 
-std::optional<ChainTree> ChainTree::restore(const ChainEnvelope& saved, const ChainTreeOptions& options, std::int64_t now_ms) {
+//封筒から分からないことに左右される木は続けない
+//  ほかのサービスを呼んでいる途中 (渡した数が分からない)、成功していない単位がもうある (必須だったか、止めている途中だったかが分からない)
+bool ChainTree::can_resume() const {
+	return std::none_of(nodes_.begin(), nodes_.end(), [&](const Node& node) {
+		const UnitStatus status = node.row.status;
+		if (!is_terminal(status)) return node.row.req.has_value();
+		return status != UnitStatus::succeeded && !is_terminal(nodes_[node.parent].row.status);
+	});
+}
+
+void ChainTree::resume() {
+	options_.unit_limit = nodes_.size();
+	for (std::size_t index = 0; index < nodes_.size(); ++index) queue_ready(index);
+}
+
+std::optional<ChainTree> ChainTree::restore(const ChainEnvelope& saved, const ChainTreeOptions& options, std::int64_t now_ms, ChainRestore how) {
 	ChainTree tree;
 	tree.chain_ = saved.chain;
 	tree.call_ = saved.call;
@@ -104,7 +121,9 @@ std::optional<ChainTree> ChainTree::restore(const ChainEnvelope& saved, const Ch
 	tree.data_bytes_ = tree.value_bytes_ - rows_bytes;
 	tree.seq_ = saved.seq;
 	tree.urgent_seq_ = saved.seq;
-	if (!tree.finished()) {
+	if (!tree.finished() && how == ChainRestore::resume && tree.can_resume()) {
+		tree.resume();
+	} else if (!tree.finished()) {
 		tree.close_all(UnitStatus::failed, ChainProblem{ "interrupted", false, std::nullopt }, now_ms);
 		tree.stops_.clear();	//止める作業は、前のプロセスと一緒に無くなっている
 	}

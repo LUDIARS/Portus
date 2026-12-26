@@ -47,12 +47,20 @@ enum class ChainChange {
 	limit,			//単位の数か深さの上限。足さずに、親の失敗 (unit-limit) を記録した
 };
 
+//保存した木が途中だったときの扱い
+enum class ChainRestore {
+	interrupt,	//interrupted で終える
+	resume,		//続きを進める。続けられない木 (can_resume) は interrupted で終える
+};
+
 class ChainTree {
 public:
 	//根は accepted で始まる。name は根の単位の名前。chain・call は検証済みのもの
 	ChainTree(std::string chain, std::string call, std::string name, const ChainTreeOptions& options);
-	//保存しておいた封筒の全体から戻す。終端でなければ interrupted で終える。封筒に根の行が無ければ空
-	static std::optional<ChainTree> restore(const ChainEnvelope& saved, const ChainTreeOptions& options, std::int64_t now_ms);
+	//保存しておいた封筒の全体から戻す。封筒に根の行が無ければ空
+	//  続ける木では、動いていた単位は自分の分が終わっていないものとして残り、始めていない単位は take_ready に出直す。単位はもう足せない
+	//  封筒に無いことは戻らない。どの単位も必須 (required) になり、終わる前に呼んだ cancel と、子を待っている単位の finish・fail は忘れる
+	static std::optional<ChainTree> restore(const ChainEnvelope& saved, const ChainTreeOptions& options, std::int64_t now_ms, ChainRestore how = ChainRestore::interrupt);
 
 	struct Added {
 		ChainChange change = ChainChange::ok;
@@ -161,6 +169,8 @@ private:
 	//tree_stop.cpp
 	void stop(std::size_t index, bool by_cancel, std::int64_t now_ms);
 	void tell_stop(std::size_t index);
+	bool can_resume() const;
+	void resume();
 	void close_all(UnitStatus status, const std::optional<ChainProblem>& problem, std::int64_t now_ms);
 
 	//tree_remote.cpp
