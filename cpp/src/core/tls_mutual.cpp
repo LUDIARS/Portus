@@ -1,6 +1,7 @@
 // Domain: foundation-runtime
 #include "portus/tls_mutual.hpp"
 
+#include <ctime>
 #include <stdexcept>
 #include <utility>
 
@@ -34,9 +35,11 @@ std::string key_fingerprint(const X509& certificate) {
 }
 
 int validity_error(const X509& certificate) {
-	//比べられない (0) ときも、有効とは扱わない
-	if (X509_cmp_current_time(X509_get0_notBefore(&certificate)) >= 0) return X509_V_ERR_CERT_NOT_YET_VALID;
-	if (X509_cmp_current_time(X509_get0_notAfter(&certificate)) <= 0) return X509_V_ERR_CERT_HAS_EXPIRED;
+	const std::time_t now = std::time(nullptr);
+	//比べられない (-2) ときも、有効とは扱わない
+	const int start = ASN1_TIME_cmp_time_t(X509_get0_notBefore(&certificate), now);
+	if (start != -1 && start != 0) return X509_V_ERR_CERT_NOT_YET_VALID;
+	if (ASN1_TIME_cmp_time_t(X509_get0_notAfter(&certificate), now) != 1) return X509_V_ERR_CERT_HAS_EXPIRED;
 	return X509_V_OK;
 }
 

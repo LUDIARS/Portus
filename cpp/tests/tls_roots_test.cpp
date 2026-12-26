@@ -82,7 +82,7 @@ long handshake(SSL_CTX* client_settings, const Pem& own, const std::string& also
 	BIO_new_bio_pair(&client_side, 0, &server_side, 0);
 	SSL_set_bio(client.get(), client_side, client_side);
 	SSL_set_bio(server.get(), server_side, server_side);
-	SSL_set1_host(client.get(), "localhost");
+	X509_VERIFY_PARAM_set1_host(SSL_get0_param(client.get()), "localhost", 0);
 	SSL_set_connect_state(client.get());
 	SSL_set_accept_state(server.get());
 	int connected = 0;

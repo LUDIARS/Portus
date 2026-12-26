@@ -37,7 +37,7 @@ ssl_ctx_st* client_tls_context() {
 
 bool expect_certificate_for(ssl_st* ssl, const std::string& host) {
 	if (parse_ip_address(host)) return X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), host.c_str()) == 1;
-	return SSL_set_tlsext_host_name(ssl, host.c_str()) == 1 && SSL_set1_host(ssl, host.c_str()) == 1;
+	return SSL_set_tlsext_host_name(ssl, host.c_str()) == 1 && X509_VERIFY_PARAM_set1_host(SSL_get0_param(ssl), host.data(), host.size()) == 1;
 }
 
 }
