@@ -153,6 +153,7 @@ public:
 	void drop_connection(std::uint64_t connection);	//仕事は続ける
 	void revoke_subject(const std::string& subject, std::int64_t now_ms, ChainHostOutput& out);
 	void revoke_all_subjects(std::int64_t now_ms, ChainHostOutput& out);	//Cernere とのセッションが切れた
+	bool has_work_for(const std::string& subject) const;	//その利用者の、終わっていないか、まだ届けていないチェーンがある。偽なら、失効を見張らなくてよい
 
 	//durable の保存。record は今の姿を写し取る。書き終わったら、その envelope.seq を saved に渡す。間に木を進めてよい
 	//  1 つのチェーンの保存は 1 つずつ行う。書けなかったら、record からやり直す

@@ -3,6 +3,7 @@
 //サービスどうしの要求を、認証局 (Cernere) の登録と照らして確かめる。入出力を持たない
 //  - 接続の相手: 示した公開鍵の指紋から、登録されたサービスを引く
 //  - 要求の資格 (serviceAuth): 認証局が署名し、宛先・呼び出し元・接続の鍵・登録の世代に結び付いた短い token
+//  - 利用者の証明 (subjectAuth): 同じ結び付きに、利用者と、委ねた操作の名前を加えた token。失効は portus/service_session.hpp が見る
 //  登録の一覧は認証局から受け取って差し替える (portus/service_session.hpp)。一覧に無い相手は、どこからつないでも認めない
 #include <cstddef>
 #include <cstdint>
@@ -44,6 +45,16 @@ struct ServiceCall {
 	std::string_view connected_key;		//その公開鍵の指紋
 };
 
+//利用者の証明の中身。確かめた後の値だけを入れる
+struct ServiceSubject {
+	std::string user{};					//利用者の ID
+	std::string login{};				//呼ぶ側での一回のログインの番号。失効はこの単位で届く
+	std::vector<std::string> actions{};	//委ねた操作の名前
+	std::int64_t expires_at_ms = 0;		//証明の期限 (UNIX エポックのミリ秒)。見るのは要求を受け付けるときだけ
+
+	bool allows(std::string_view action) const;
+};
+
 //Thread-safety: thread-safe
 class ServiceTrust {
 public:
@@ -59,6 +70,8 @@ public:
 
 	//要求ごとに呼ぶ。署名、期限、宛先、呼び出し元、接続の鍵、世代、向きのどれか 1 つでも合わなければ false
 	bool accepts(const ServiceCall& call, std::optional<std::int64_t> now_ms = std::nullopt) const;
+	//利用者の証明を、失効の他は全部確かめる。call.service_auth は見ない。これだけで要求を受けず、ServiceSession::subject_for を使う
+	std::optional<ServiceSubject> read_subject(const ServiceCall& call, std::string_view subject_auth, std::optional<std::int64_t> now_ms = std::nullopt) const;
 
 	bool may_call(std::string_view service) const;							//自分がそのサービスを呼んでよいか
 	bool has_scope(std::string_view service, std::string_view scope) const;	//そのサービスに、その権限が認められているか
@@ -70,6 +83,8 @@ public:
 private:
 	struct Known;
 	std::shared_ptr<const Known> known() const;
+	//kind と、呼んだサービスを書いた claim の名前を渡す。接続の相手が使ってよい token なら、その中身
+	std::optional<Json> open_token(const ServiceCall& call, std::string_view token, std::string_view kind, std::string_view caller_claim, std::optional<std::int64_t> now_ms) const;
 
 	std::string self_;
 	ServicePeer authority_;

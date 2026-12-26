@@ -154,6 +154,8 @@ add_library(portus STATIC
 	src/service/register.cpp
 	src/service/trust.cpp
 	src/service/session.cpp
+	src/service/subjects.cpp
+	src/service/watches.cpp
 	src/redis/resp.cpp
 	src/redis/client.cpp
 	src/mqtt/packet.cpp
@@ -339,6 +341,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/chain_json_test.cpp
 		tests/service_trust_test.cpp
 		tests/service_session_test.cpp
+		tests/service_subject_test.cpp
 	)
 	# augur/contract_runtime.hpp の inline 関数 (mtime_ms・utf8_path) は機能検査マクロで本体が変わる。
 	# libportus (C++23) と同じ実行ファイルへ入れる TU は libportus と同じ標準で読み、定義を 1 つにする (ODR)。

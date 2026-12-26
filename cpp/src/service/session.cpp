@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "watches.hpp"
+
 namespace portus {
 
 namespace {
@@ -19,9 +21,15 @@ void tell(const std::function<void()>& callback) {
 
 }
 
-ServiceSession::ServiceSession(ServiceTrust& trust, ServiceSessionOptions options) : trust_(trust), options_(std::move(options)) {
+ServiceSession::ServiceSession(ServiceTrust& trust, ServiceSessionOptions options)
+	: trust_(trust)
+	, options_(std::move(options))
+	, watches_(options_.subject_revoked ? std::make_unique<ServiceWatches>() : nullptr) {
 	if (!options_.call || options_.client_id.empty() || options_.client_secret.empty() || options_.key_sha256.empty()) {
 		throw std::invalid_argument("service session: call, client_id, client_secret and key_sha256 are required");
+	}
+	if (static_cast<bool>(options_.subject_revoked) != static_cast<bool>(options_.subject_busy)) {
+		throw std::invalid_argument("service session: subject_revoked and subject_busy go together");
 	}
 }
 
@@ -33,11 +41,14 @@ void ServiceSession::start() {
 	std::lock_guard<std::mutex> lock(mutex_);
 	if (thread_.joinable()) return;
 	thread_ = std::jthread([this](const std::stop_token& stop) { run(stop); });
+	if (watches_) follower_ = std::jthread([this](const std::stop_token& stop) { follow(stop); });
 }
 
 void ServiceSession::stop() {
 	thread_.request_stop();
+	follower_.request_stop();
 	if (thread_.joinable()) thread_.join();
+	if (follower_.joinable()) follower_.join();
 }
 
 bool ServiceSession::open() const {
@@ -53,7 +64,7 @@ void ServiceSession::run(const std::stop_token& stop) {
 			while (!stop.stop_requested() && keep()) kept = true;
 			//開いてすぐ切れることを繰り返すときは、間隔を延ばし続ける
 			if (kept) pause = options_.retry_first;
-			end(stop.stop_requested() ? std::string() : failure_);
+			close(number_, stop.stop_requested() ? std::string() : failure_);	//number_ を変えるのは、この糸だけ
 		}
 		std::unique_lock<std::mutex> lock(mutex_);
 		wake_.wait_for(lock, stop, pause, [] { return false; });
@@ -74,9 +85,11 @@ bool ServiceSession::begin() {
 			{
 				std::lock_guard<std::mutex> lock(mutex_);
 				session_ = session;
+				++number_;
 				own_ = std::move(*token);
 				tokens_.clear();
 			}
+			wake_.notify_all();
 			failure_.clear();
 			if (options_.log) options_.log("service session: open");
 			return true;
@@ -99,7 +112,9 @@ bool ServiceSession::keep() {
 		std::lock_guard<std::mutex> lock(mutex_);
 		own_ = std::move(*token);
 	}
-	const ServiceLinkAnswer answer = ask(ServiceLinkOperation::wait_register, own_.text, Json::object({ { "session", session_ }, { "revision", trust_.revision() } }));
+	const auto now = opened();
+	if (!now) return false;	//ほかの糸が切った
+	const ServiceLinkAnswer answer = ask(ServiceLinkOperation::wait_register, now->credential, Json::object({ { "session", now->session }, { "revision", trust_.revision() } }));
 	if (!answer.body) {
 		failure_ = answer.reason;
 		return false;
@@ -112,11 +127,23 @@ bool ServiceSession::keep() {
 	return true;
 }
 
-void ServiceSession::end(const std::string& reason) {
+std::optional<ServiceSession::Opened> ServiceSession::opened() const {
+	std::lock_guard<std::mutex> lock(mutex_);
+	if (session_.empty()) return std::nullopt;
+	return Opened{ number_, session_, own_.text };
+}
+
+//どの糸からでも切れる。知らせるのは、切った 1 回だけ
+void ServiceSession::close(std::uint64_t number, const std::string& reason) {
 	{
 		std::lock_guard<std::mutex> lock(mutex_);
+		if (session_.empty() || number_ != number) return;
 		session_.clear();
+		proofs_.clear();
+		ended_.clear();	//前のセッションのログインには、もう証明が出ない
+		if (watches_) watches_->forget();
 	}
+	wake_.notify_all();
 	if (options_.log && !reason.empty()) options_.log("service session: cut: " + reason);
 	tell(options_.cut);
 }
@@ -156,22 +183,18 @@ void ServiceSession::forget_token(std::string_view service) {
 }
 
 std::optional<ServiceSession::Token> ServiceSession::issue(const std::string& service) {
-	std::string session;
-	std::string credential;
-	{
-		std::lock_guard<std::mutex> lock(mutex_);
-		session = session_;
-		credential = own_.text;
-	}
+	const auto now = opened();
+	if (!now) return std::nullopt;
 	const auto asked = Clock::now();
-	const ServiceLinkAnswer answer = ask(ServiceLinkOperation::issue_service_auth, credential, Json::object({ { "session", session }, { "audience", service } }));
+	const ServiceLinkAnswer answer = ask(ServiceLinkOperation::issue_service_auth, now->credential, Json::object({ { "session", now->session }, { "audience", service } }));
 	if (!answer.body) return std::nullopt;
 	return read_token(*answer.body, asked);
 }
 
-ServiceLinkAnswer ServiceSession::ask(ServiceLinkOperation operation, const std::string& service_auth, const Json& params) const {
+ServiceLinkAnswer ServiceSession::ask(ServiceLinkOperation operation, const std::string& service_auth, const Json& params,
+	std::optional<std::chrono::milliseconds> within) const {
 	try {
-		return options_.call(operation, service_auth, params, options_.answer_within);
+		return options_.call(operation, service_auth, params, within.value_or(options_.answer_within));
 	} catch (const std::exception&) {
 		return { std::nullopt, "the request failed" };	//例外の文言には、何が入っているか分からない
 	}
