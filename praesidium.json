@@ -1470,6 +1470,13 @@
       "packages": ["odeum-openssl-3"]
     },
     {
+      "file": "cpp/tests/paseto_sign.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["odeum-openssl-3"]
+    },
+    {
       "file": "cpp/tests/text_test.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/tests"],
@@ -1521,6 +1528,13 @@
     },
     {
       "file": "cpp/src/core/tls_mutual.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/core"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],
+      "packages": ["odeum-openssl-3"]
+    },
+    {
+      "file": "cpp/src/core/tls_self_signed.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/src/core"],
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"],

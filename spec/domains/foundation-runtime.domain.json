@@ -92,7 +92,7 @@
       "pathPattern": "(^|/)cpp/src/(paseto|text)/(?:.*/)?[^/]+$"
     },
     {
-      "pathPattern": "(^|/)cpp/tests/(crypto|text|paseto|paseto_refresh)_test\\.cpp$"
+      "pathPattern": "(^|/)cpp/tests/(?:(?:crypto|text|paseto|paseto_refresh)_test\\.cpp|paseto_sign\\.[ch]pp)$"
     },
     {
       "pathPattern": "(^|/)spec/feature/crypto-paseto\\.md$"

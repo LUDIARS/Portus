@@ -4,7 +4,7 @@
 
 ## 口
 
-- `portus/tls_mutual.hpp`: `TlsMutualContext::create` が、自分の証明書と鍵、ALPN、相手を確かめる関数 (`verify_peer`) から設定を作る。`tls_key_sha256` は、登録に使う公開鍵の指紋を証明書から読む。
+- `portus/tls_mutual.hpp`: `TlsMutualContext::create` が、自分の証明書と鍵、ALPN、相手を確かめる関数 (`verify_peer`) から設定を作る。`tls_key_sha256` は、登録に使う公開鍵の指紋を証明書から、`tls_public_key_sha256` は公開鍵だけの PEM から読む。`tls_self_signed` は、Ed25519 の秘密鍵から自分の証明書を作る。
 - `TcpConn::enable_tls_mutual` で接続を包む。ハンドシェイクが終わると `set_on_secure` の関数が呼ばれ、`tls_peer()` で相手の名前と公開鍵の指紋が分かる。
 
 ## 決まり
