@@ -108,22 +108,22 @@ void ChainHost::saved(const ChainKey& key, std::uint64_t seq, std::int64_t now_m
 	advance(found, now_ms, out);
 }
 
-bool ChainHost::restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out, ChainRestore how) {
+bool ChainHost::can_take_back(const ChainRecord& record, const ChainOperation& operation) const {
 	if (record.operation != operation.operation || record.contract_version != operation.contract_version) return false;
-	if (!is_declared(operation)) return false;
-	if (entries_.contains(record.key) || gone_.contains(record.key)) return false;
-	//利用者の証明は、前のプロセスのセッションと一緒に失効している。張り直しても、その権限の仕事は再開しない
-	const bool may_go_on = record.subject.empty() && record.cancel_id.empty() && !operation.status_only && record.deadline_ms > now_ms;
-	if (!may_go_on) how = ChainRestore::interrupt;
-	auto tree = ChainTree::restore(record.envelope, tree_options(operation, kChainMaxUnits), now_ms, how);
-	if (!tree) return false;
-	Entry entry(record.subject, operation, record.digest, std::move(*tree));
+	return is_declared(operation) && !entries_.contains(record.key) && !gone_.contains(record.key);
+}
+
+//利用者の証明は、前のプロセスのセッションと一緒に失効している。張り直しても、その権限の仕事は再開しない
+static bool may_go_on(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms) {
+	return record.subject.empty() && record.cancel_id.empty() && !operation.status_only && record.deadline_ms > now_ms;
+}
+
+//戻した木を台帳に載せる
+ChainHost::Entries::iterator ChainHost::take_back(const ChainRecord& record, const ChainOperation& operation, ChainTree tree, bool goes_on) {
+	Entry entry(record.subject, operation, record.digest, std::move(tree));
 	entry.deadline_ms = record.deadline_ms;
-	const bool goes_on = !entry.tree.finished();
-	if (!goes_on) entry.finished_at_ms = record.finished_at_ms.value_or(now_ms);
 	entry.cancel_id = record.cancel_id;
 	entry.saved_seq = record.envelope.seq;
-	const bool was_finished = record.envelope.state != ChainState::pending;
 	entry.values_lost = operation.status_only;
 	if (!entry.values_lost) entry.saved = Shown{ record.envelope, record.envelope.seq };	//値の無い途中の姿は見せず、次の保存を待つ
 	const auto at = entries_.emplace(record.key, std::move(entry)).first;
@@ -133,9 +133,33 @@ bool ChainHost::restore(const ChainRecord& record, const ChainOperation& operati
 		++active_;
 		++usage.active;
 	}
+	return at;
+}
+
+bool ChainHost::restore(const ChainRecord& record, const ChainOperation& operation, std::int64_t now_ms, ChainHostOutput& out, ChainRestore how) {
+	if (!can_take_back(record, operation)) return false;
+	if (!may_go_on(record, operation, now_ms)) how = ChainRestore::interrupt;
+	auto tree = ChainTree::restore(record.envelope, tree_options(operation, kChainMaxUnits), now_ms, how);
+	if (!tree) return false;
+	const bool goes_on = !tree->finished();
+	const bool was_finished = record.envelope.state != ChainState::pending;
+	const auto at = take_back(record, operation, std::move(*tree), goes_on);
+	if (!goes_on) at->second.finished_at_ms = record.finished_at_ms.value_or(now_ms);
 	count_bytes(at);
 	if ((operation.status_only && was_finished) || (!goes_on && *at->second.finished_at_ms + operation.retain_ms <= now_ms)) retire(at, now_ms, out);
 	else advance(at, now_ms, out);
+	return true;
+}
+
+bool ChainHost::rebuild(const ChainRecord& record, const ChainOperation& operation, const std::function<void(ChainTree& tree)>& build,
+	std::int64_t now_ms, ChainHostOutput& out) {
+	if (!can_take_back(record, operation) || !may_go_on(record, operation, now_ms) || record.envelope.state != ChainState::pending) return false;
+	//要求の unitLimit は記録に無い。宣言の数は受け付けたときに、保存した数は足したときに、その内だと確かめてある
+	const std::size_t unit_limit = (std::max)(operation.required_units, record.envelope.trace.size());
+	ChainTree tree(record.envelope.chain, record.envelope.call, operation.root_name, tree_options(operation, unit_limit));
+	build(tree);
+	if (!tree.continue_from(record.envelope)) return false;
+	advance(take_back(record, operation, std::move(tree), true), now_ms, out);	//終わっていれば、ここで終わりとして数え直す
 	return true;
 }
 

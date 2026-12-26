@@ -491,6 +491,44 @@ TEST(chain_tree_resume, "chain_tree: 続けると言えば、動いていた単�
 	CHECK_EQ(resumed(calling).find(call)->error->kind, "interrupted");
 }
 
+TEST(chain_tree_continue, "chain_tree: 作り直した木は、保存した姿の続きの番号になる。相手が受け取った終わりと食い違えば断る") {
+	const auto build = [](bool failed = false) {
+		ChainTree tree = started();
+		const auto a = add(tree, "1", spec("a", "", true));
+		const auto b = add(tree, "1", optional_spec("b"));
+		CHECK_EQ(tree.start(b, 1), ChainChange::ok);
+		if (failed) CHECK_EQ(tree.fail(a, ChainProblem{ "broken", false, {} }, UnitEffect::none, 2), ChainChange::ok);
+		else CHECK_EQ(tree.finish(a, 2), ChainChange::ok);
+		return tree;
+	};
+	const ChainEnvelope saved = build().envelope();
+	ChainTree tree = build();
+	CHECK(tree.continue_from(saved));
+	CHECK(tree.envelope() == saved);	//変わったことは無い
+
+	//必須でない単位の失敗と、足した単位だけが、続きの番号になる
+	tree = build();
+	CHECK_EQ(tree.fail("1.2", ChainProblem{ "broken", false, {} }, UnitEffect::none, 3), ChainChange::ok);
+	const auto c = add(tree, "1", spec("c", "", true));
+	CHECK(tree.continue_from(saved));
+	const auto newer = tree.envelope(saved.seq).trace;
+	CHECK(newer.size() == 2 && newer[0].unit == "1.2" && newer[0].seq == saved.seq + 1 && newer[1].unit == c && newer[1].seq == saved.seq + 2);
+	CHECK_EQ(tree.envelope().seq, saved.seq + 2);
+	CHECK_EQ(tree.finish(c, 4), ChainChange::ok);
+	CHECK_EQ(tree.set_data(Json::object(), 4), ChainChange::ok);
+	CHECK_EQ(tree.finish("1", 4), ChainChange::ok);
+	CHECK_EQ(tree.state(), ChainState::succeeded);
+	check_envelope(tree);
+
+	CHECK(!build(true).continue_from(saved));	//終わり方が違う
+	CHECK(!started().continue_from(saved));		//単位が足りない
+	ChainTree renamed = started();
+	add(renamed, "1", spec("a", "", true));
+	add(renamed, "1", spec("other", "", true));
+	CHECK(!renamed.continue_from(saved));
+	CHECK(!started(256, "1.4").continue_from(saved));
+}
+
 TEST(chain_tree_value_shape, "chain_tree: 封筒に入れると受け手の上限を超える値を、入れる前に断る") {
 	const auto nested = [](int levels) {
 		Json value = 1;
