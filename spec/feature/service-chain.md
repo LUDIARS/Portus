@@ -9,7 +9,7 @@
 | ヘッダ | 中身 |
 |---|---|
 | `portus/cbor.hpp` | 「CBOR の規則」だけを通す読み書き。`Json` との変換 |
-| `portus/service_frame.hpp` | フレームの分割と組み立て、`request` と `error` の body の配置 |
+| `portus/service_frame.hpp` | wire v4 フレーム (`var15` 長・16 bit ID・`END_STREAM`・`GOAWAY`・`CRC-8/AUTOSAR`・`CRC-32C`) の分割・再構築、`request` と `error` の body の配置 |
 | `portus/chain_unit_id.hpp` | 単位の識別・名前の形 |
 | `portus/chain_message.hpp` | 封筒、単位、`ctx`、`ReadChain`、`CancelChain` の型と、`Json` との変換 |
 | `portus/chain_tree.hpp` | 呼ばれた側が持つ木 1 つ。単位の追加と開始、終わり方の伝わり、取消・期限・失効、相手の行の写し |
@@ -22,7 +22,7 @@
 
 ## 仕様が任せている点
 
-- **`length` の上限**は既定 1MiB。`ServiceFrameReader` の引数で変える。範囲の外の `length` と未知の `kind` は、body を待たずに失敗にする。
+- **物理フレーム上限**は 32,767 B (`L <= 32,765`)、**論理メッセージ body 上限**は既定 1,048,571 B (1 MiB − 5 B)。`ServiceFrameReader` と `ServiceFrameReassembler` の引数で変える。非正規 `var15`・範囲外の `length`・未知の `kind`・予約 bit 非 0・`END_STREAM` 違反は body を待たずに失敗にし、末尾の `CRC-8/AUTOSAR` 不一致とチャンク再構築違反 (同一 `(dirBit, firstId)` への割込・微小非最終チャンク・1 チャンク完結・重複/サイクル・上限超過・期限切れ) も失敗にする。
 - **CBOR の上限**は既定で 1MiB・65536 項目・深さ 16。配列と map の要素数は、残りのバイト数を超えていれば、確保する前に拒否する。
 - **整数**は ±(2^53 - 1) まで。`Json` の数値が正確に持てる範囲で、画面へ JSON で返す値とも揃う。
 - **書き出し**は map のキーを符号化したバイト順に並べる。同じ値はいつも同じバイト列になるので、同じ要求かどうかをハッシュで比べられる。受け取る側では順を問わない。
@@ -81,7 +81,7 @@ JSON は CBOR と同じ範囲だけを受ける。二度出る key は、エス�
 
 ## 受け入れ条件
 
-- C-1 仕様の「例」の `request` 36 バイトと `error` 25 バイトを、同じバイト列で読み書きする
+- C-1 仕様の「例」の `request` 32 バイトと `error` 21 バイト (CRC-8/AUTOSAR) を、同じバイト列で読み書きする
 - C-2 使わない型・不定長・最短でない形・重複したキー・余りのバイトを拒否する
 - C-3 フレームの切れ目がどこにあっても、同じフレームを取り出す
 - C-4 仕様の例の封筒を読み、書き直すと同じ値になる
