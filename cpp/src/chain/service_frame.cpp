@@ -12,6 +12,7 @@
 #include <intrin.h>
 #include <nmmintrin.h>
 #elif (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
+#include <cpuid.h>
 #include <nmmintrin.h>
 #elif defined(__ARM_FEATURE_CRC32)
 #include <arm_acle.h>
@@ -87,8 +88,10 @@ std::uint32_t crc32c_sw(std::uint32_t crc, const std::uint8_t* ptr, std::size_t 
 	return crc;
 }
 
-#if (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
+#if ((defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)) || (defined(_MSC_VER) && defined(_M_X64))
+#if defined(__GNUC__) || defined(__clang__)
 __attribute__((target("sse4.2")))
+#endif
 std::uint32_t crc32c_hw_x64(std::uint32_t crc, const std::uint8_t* ptr, std::size_t len) noexcept {
 	std::uint64_t acc = crc;
 	while (len >= 8) {
@@ -105,31 +108,18 @@ std::uint32_t crc32c_hw_x64(std::uint32_t crc, const std::uint8_t* ptr, std::siz
 
 bool cpu_has_sse42() noexcept {
 	static const bool supported = [] {
-		__builtin_cpu_init();
-		return __builtin_cpu_supports("sse4.2") != 0;
-	}();
-	return supported;
-}
-#elif defined(_MSC_VER) && defined(_M_X64)
-std::uint32_t crc32c_hw_x64(std::uint32_t crc, const std::uint8_t* ptr, std::size_t len) noexcept {
-	std::uint64_t acc = crc;
-	while (len >= 8) {
-		std::uint64_t word = 0;
-		std::memcpy(&word, ptr, sizeof(word));
-		acc = _mm_crc32_u64(acc, word);
-		ptr += 8;
-		len -= 8;
-	}
-	std::uint32_t out = static_cast<std::uint32_t>(acc);
-	while (len-- > 0) out = _mm_crc32_u8(out, *ptr++);
-	return out;
-}
-
-bool cpu_has_sse42() noexcept {
-	static const bool supported = [] {
+#if defined(_MSC_VER)
 		int regs[4] = {};
 		__cpuid(regs, 1);
 		return (regs[2] & (1 << 20)) != 0;
+#else
+		unsigned int eax = 0;
+		unsigned int ebx = 0;
+		unsigned int ecx = 0;
+		unsigned int edx = 0;
+		if (__get_cpuid(1, &eax, &ebx, &ecx, &edx) == 0) return false;
+		return (ecx & (1u << 20)) != 0;
+#endif
 	}();
 	return supported;
 }
