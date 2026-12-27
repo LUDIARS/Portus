@@ -59,14 +59,26 @@ struct Endpoint {
 		const Json params = Json::object({ { "ctx", portus::to_json(target->context()) } });
 		const std::string bytes = *portus::cbor_encode(params).bytes;
 		const auto id = inbox.open(target);
-		sending.push_back({ ServiceFrameKind::request, id, *portus::encode_service_request({ 0x7001, 1, "x", {}, bytes }) });
+		sending.push_back(portus::ServiceFrame{
+			.kind = ServiceFrameKind::request,
+			.request_id = static_cast<std::uint16_t>(id),
+			.end_stream = true,
+			.body = *portus::encode_service_request({ 0x7001, 1, "x", {}, bytes }),
+		});
 		return id;
 	}
 
 	std::vector<portus::ServiceFrame> take() {
 		auto frames = std::move(sending);
 		sending.clear();
-		for (auto& frame : out.frames) frames.push_back({ frame.kind, frame.to.request_id, std::move(frame.body) });
+		for (auto& frame : out.frames) {
+			frames.push_back(portus::ServiceFrame{
+				.kind = frame.kind,
+				.request_id = static_cast<std::uint16_t>(frame.to.request_id),
+				.end_stream = frame.kind == ServiceFrameKind::error,
+				.body = std::move(frame.body),
+			});
+		}
 		out = ChainHostOutput{};
 		return frames;
 	}
