@@ -72,10 +72,13 @@ struct ChainOutgoing {
 	ServiceFrameKind kind = ServiceFrameKind::response;	//response・push・error
 	std::string body;									//error では空
 	std::optional<ChainError> error;					//error のとき
+	bool end_stream = true;								//この番号への最後のフレーム。サービス間 transport の END_STREAM に入れる
 };
 
 struct ChainHostOutput {
-	std::vector<ChainOutgoing> frames;	//この順に送る
+	//この順に、1 つずつ送り切る。分割しても、前のものの最後のチャンクより先に次を始めない
+	//  届け先が移ったとき、前の番号への push を、移した要求の応答が追い越さないためである (service-transport.md「push」)
+	std::vector<ChainOutgoing> frames;
 	std::vector<ChainDestination> released;	//frames を送ったら使い終わる requestId。それまでに同じ番号の要求が来たら、接続を切る
 	std::vector<ChainKey> check;		//止めるべき単位がある。木の take_stops を見る (見るまで、進めるたびに出る)
 	std::vector<ChainKey> save;			//durable の未保存の変化がある。record を保存して saved を呼ぶ。送るのは保存した所まで
@@ -93,7 +96,7 @@ struct ChainAdmission {
 };
 
 struct ChainHostOptions {
-	std::size_t max_body_bytes = kServiceFrameDefaultMaxLength - kServiceFrameMinLength;	//response と push の body の上限
+	std::size_t max_body_bytes = kServiceFrameMaxLogicalBody;	//response と push の body の上限
 	std::size_t max_active = 1024;				//終端でないチェーンの数
 	std::size_t max_active_per_service = 256;	//1 つの呼び出し元の分
 	std::size_t max_records = 65536;			//識別の記録の数 (保持しているチェーンを含む)

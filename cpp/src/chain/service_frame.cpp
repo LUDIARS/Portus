@@ -345,9 +345,9 @@ std::optional<std::string> encode_service_chunk(ServiceFrameKind base_kind, std:
 
 std::optional<std::vector<std::string>> encode_service_message(ServiceFrameKind kind,
 	std::uint16_t request_id, std::string_view body, bool end_stream,
-	std::size_t frame_budget, std::size_t max_logical_body) {
-	if (frame_budget < 5 || frame_budget > kServiceFrameMaxWireBytes) return std::nullopt;
-	if (body.size() > max_logical_body) return std::nullopt;
+	std::size_t frame_budget) {
+	if (frame_budget < kServiceBudgetMin || frame_budget > kServiceFrameMaxWireBytes) return std::nullopt;
+	if (body.size() > kServiceFrameMaxLogicalBody) return std::nullopt;
 
 	const std::size_t max_normal = service_frame_max_normal_body(frame_budget);
 	if (body.size() <= max_normal) {
@@ -359,11 +359,9 @@ std::optional<std::vector<std::string>> encode_service_message(ServiceFrameKind 
 	}
 
 	if (!can_chunk_kind(kind) || request_id == 0) return std::nullopt;
+	//frame_budget と body の上限から、fragment は最小以上、枚数は 2 以上 kServiceFrameMaxChunks 以下になる
 	const std::size_t max_frag = service_frame_max_chunk_fragment(frame_budget);
-	if (max_frag == 0) return std::nullopt;
-	//16bit 局所チャンク ID 空間 (1..65535) を超える分割数は表現できない
 	const std::size_t total_chunks = (body.size() + max_frag - 1) / max_frag;
-	if (total_chunks < 2 || total_chunks > 65535) return std::nullopt;
 
 	std::vector<std::string> frames;
 	frames.reserve(total_chunks);
@@ -492,7 +490,7 @@ std::optional<ServiceFrame> ServiceFrameReassembler::push(ServiceFrame&& frame, 
 
 	if (!frame.chunked) {
 		//同一 (dirBit, firstId) でチャンク再構築が進行中の割込 (例: response チャンク中の push) を禁止
-		if (active_.contains(key) || frame.body.size() > limits_.max_logical_body) {
+		if (active_.contains(key) || frame.body.size() > kServiceFrameMaxLogicalBody) {
 			failed_ = true;
 			return std::nullopt;
 		}
@@ -502,11 +500,10 @@ std::optional<ServiceFrame> ServiceFrameReassembler::push(ServiceFrame&& frame, 
 	const auto it = active_.find(key);
 	if (it == active_.end()) {
 		if (frame.request_id != frame.first_id || frame.next_id == 0 || frame.next_id == frame.first_id ||
-			frame.body.size() < limits_.min_non_final_fragment ||
-			frame.body.size() > limits_.max_logical_body ||
-			active_.size() >= limits_.max_concurrent ||
-			limits_.max_chunks < 2 ||
-			total_bytes_ + frame.body.size() > limits_.max_total_bytes) {
+			frame.body.size() < kServiceFrameMinNonFinalFragment ||
+			frame.body.size() > kServiceFrameMaxLogicalBody ||
+			active_.size() >= kServiceFrameMaxReassemblies ||
+			total_bytes_ + frame.body.size() > kServiceFrameMaxReassemblyBytes) {
 			failed_ = true;
 			return std::nullopt;
 		}
@@ -515,7 +512,7 @@ std::optional<ServiceFrame> ServiceFrameReassembler::push(ServiceFrame&& frame, 
 		entry.end_stream = frame.end_stream;
 		entry.expected_next_id = frame.next_id;
 		entry.chunks = 1;
-		entry.started_at = now;
+		entry.last_chunk_at = now;
 		entry.seen_ids.insert(frame.first_id);
 		entry.seen_ids.insert(frame.next_id);
 		total_bytes_ += frame.body.size();
@@ -525,12 +522,12 @@ std::optional<ServiceFrame> ServiceFrameReassembler::push(ServiceFrame&& frame, 
 	}
 
 	Entry& entry = it->second;
-	if (limits_.timeout.count() > 0 && now > entry.started_at && (now - entry.started_at) > limits_.timeout) {
+	if (now - entry.last_chunk_at > kServiceFrameReassemblyIdle) {
 		failed_ = true;
 		return std::nullopt;
 	}
 	if (frame.kind != entry.base_kind || frame.end_stream != entry.end_stream ||
-		frame.request_id != entry.expected_next_id || entry.chunks >= limits_.max_chunks) {
+		frame.request_id != entry.expected_next_id || entry.chunks >= kServiceFrameMaxChunks) {
 		failed_ = true;
 		return std::nullopt;
 	}
@@ -541,13 +538,13 @@ std::optional<ServiceFrame> ServiceFrameReassembler::push(ServiceFrame&& frame, 
 			return std::nullopt;
 		}
 	} else {
-		if (frame.body.size() < limits_.min_non_final_fragment || entry.seen_ids.contains(frame.next_id)) {
+		if (frame.body.size() < kServiceFrameMinNonFinalFragment || entry.seen_ids.contains(frame.next_id)) {
 			failed_ = true;
 			return std::nullopt;
 		}
 	}
-	if (entry.body.size() + frame.body.size() > limits_.max_logical_body ||
-		total_bytes_ + frame.body.size() > limits_.max_total_bytes) {
+	if (entry.body.size() + frame.body.size() > kServiceFrameMaxLogicalBody ||
+		total_bytes_ + frame.body.size() > kServiceFrameMaxReassemblyBytes) {
 		failed_ = true;
 		return std::nullopt;
 	}
@@ -556,6 +553,7 @@ std::optional<ServiceFrame> ServiceFrameReassembler::push(ServiceFrame&& frame, 
 		entry.seen_ids.insert(frame.next_id);
 		entry.expected_next_id = frame.next_id;
 		entry.chunks += 1;
+		entry.last_chunk_at = now;
 		entry.body.append(frame.body);
 		total_bytes_ += frame.body.size();
 		return std::nullopt;
@@ -575,9 +573,8 @@ std::optional<ServiceFrame> ServiceFrameReassembler::push(ServiceFrame&& frame, 
 
 bool ServiceFrameReassembler::check_timeouts(Clock::time_point now) noexcept {
 	if (failed_) return false;
-	if (limits_.timeout.count() <= 0) return true;
 	for (const auto& [key, entry] : active_) {
-		if (now > entry.started_at && (now - entry.started_at) > limits_.timeout) {
+		if (now - entry.last_chunk_at > kServiceFrameReassemblyIdle) {
 			failed_ = true;
 			return false;
 		}

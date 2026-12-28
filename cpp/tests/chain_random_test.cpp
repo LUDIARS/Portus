@@ -155,8 +155,10 @@ private:
 			const auto parsed = portus::parse_chain_envelope(*portus::cbor_decode(frame.body).value);
 			CHECK_EQ(parsed.problem, "");
 			if (!parsed.value) continue;
-			const auto received = frame.kind == ServiceFrameKind::response ? inbox_.on_response(frame.to.request_id, *parsed.value, now_)
-																		   : inbox_.on_push(frame.to.request_id, *parsed.value, now_);
+			CHECK_EQ(frame.end_stream, parsed.value->state != ChainState::pending);
+			const auto id = static_cast<std::uint16_t>(frame.to.request_id);
+			const auto received = frame.kind == ServiceFrameKind::response ? inbox_.on_response(id, *parsed.value, now_)
+																		   : inbox_.on_push(id, *parsed.value, now_);
 			CHECK(received.verdict != ChainInbox::Verdict::broken);
 			//push は、待っている番号にだけ届く
 			if (frame.kind == ServiceFrameKind::push) CHECK(received.call == call_);

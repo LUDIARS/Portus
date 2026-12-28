@@ -48,8 +48,8 @@ struct ServiceSessionOptions {
 	std::string key_sha256;		//自分が接続で示す公開鍵の指紋 (tls_key_sha256)。受け取る資格は、この鍵の接続でだけ使える
 	ServiceLinkCall call;
 	std::function<void()> changed;							//一覧を差し替えた。張ってある接続を見直す
-	//セッションが切れた。利用者に結び付くものをすべて捨てる (ChainHost::revoke_all_subjects)。認証局への接続も閉じる
-	//  閉じれば、待っている call が戻ってすぐ開き直せる。閉じなければ、register.wait が戻るまで (長くて 10 秒ほど) 開き直せない
+	//セッションが切れた。利用者に結び付くものをすべて捨てる (ChainHost::revoke_all_subjects)
+	//  認証局への接続は、閉じなくてもよい。閉じれば、待っている call が戻ってすぐ開き直せる。閉じなければ、register.wait が戻るまで (長くて 10 秒ほど) 開き直せない
 	std::function<void()> cut;
 	//利用者の証明を受けるなら、下の 2 つを両方渡す。渡さなければ subject_for はいつも断る
 	//  subject_revoked は、その利用者のログインが 1 つ失効したとき。続いている仕事を止める (ChainHost::revoke_subject)。続けて 2 回呼ぶことがある

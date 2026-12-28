@@ -359,6 +359,7 @@ if(PORTUS_BUILD_TESTS)
 		tests/chain_host_test.cpp
 		tests/chain_call_test.cpp
 		tests/chain_random_test.cpp
+		tests/chain_wire_test.cpp
 		tests/chain_duplex_test.cpp
 		tests/chain_status_only_test.cpp
 		tests/chain_json_test.cpp

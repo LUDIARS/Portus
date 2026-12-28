@@ -2,6 +2,7 @@
 #include "portus/chain_call.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "portus/cbor.hpp"
 
@@ -87,42 +88,55 @@ void ChainCall::read_sent(std::int64_t now_ms) {
 	check_ms_ = now_ms + timing_.margin_ms;
 }
 
-std::uint32_t ChainInbox::take_id() {
-	while (slots_.contains(next_id_)) ++next_id_;
-	return next_id_++;
-}
-
-std::uint32_t ChainInbox::open_slot(const std::shared_ptr<ChainCall>& call, bool read) {
-	const std::uint32_t id = take_id();
-	slots_.emplace(id, Slot{ call, read, false, next_order_++, false });
+//使っていない番号を、前の続きから探す。無ければ 0
+std::uint16_t ChainInbox::take_id() {
+	if (slots_.size() >= 65535) return 0;
+	const auto after = [](std::uint16_t id) { return id == 65535 ? std::uint16_t{ 1 } : static_cast<std::uint16_t>(id + 1); };
+	std::uint16_t id = next_id_;
+	while (slots_.contains(id)) id = after(id);
+	next_id_ = after(id);
 	return id;
 }
 
-std::uint32_t ChainInbox::open_plain() {
+std::uint16_t ChainInbox::open_slot(const std::shared_ptr<ChainCall>& call, bool read) {
+	const std::uint16_t id = take_id();
+	if (id != 0) slots_.emplace(id, Slot{ call, read, false, next_order_++, false, false });
+	return id;
+}
+
+std::uint16_t ChainInbox::open_plain() {
 	return open_slot(nullptr, false);
 }
 
-void ChainInbox::close_plain(std::uint32_t request_id) {
+void ChainInbox::close_plain(std::uint16_t request_id) {
 	slots_.erase(request_id);
 }
 
-ChainInbox::Waits ChainInbox::waits_for(std::uint32_t request_id) const {
+void ChainInbox::give_up(std::uint16_t request_id) {
+	const auto found = slots_.find(request_id);
+	if (found == slots_.end()) return;
+	found->second.call.reset();
+	found->second.given_up = true;
+}
+
+ChainInbox::Waits ChainInbox::waits_for(std::uint16_t request_id) const {
 	const auto found = slots_.find(request_id);
 	if (found == slots_.end()) return Waits::nothing;
+	if (found->second.given_up) return Waits::given_up;
 	return found->second.call ? Waits::chain : Waits::plain;
 }
 
-//後の要求が答えられたら、前の要求の番号は、自分の答えさえ受け取っていれば使い終わる
+//後の要求が答えられたら、前の要求の番号は、自分の答えを受け切っていて、再構築の途中でもなければ使い終わる
 void ChainInbox::release_older(const std::shared_ptr<ChainCall>& call, std::uint64_t order) {
 	std::erase_if(slots_, [&](auto& item) {
 		Slot& slot = item.second;
 		if (slot.call != call || slot.order >= order) return false;
 		slot.moved = true;
-		return slot.answered;
+		return slot.answered && !assembling(item.first);
 	});
 }
 
-ChainInbox::Received ChainInbox::on_response(std::uint32_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms) {
+ChainInbox::Received ChainInbox::on_response(std::uint16_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms) {
 	const auto found = slots_.find(request_id);
 	if (found == slots_.end() || found->second.answered || !found->second.call) return { Verdict::broken, nullptr, false };
 	const auto call = found->second.call;
@@ -136,24 +150,35 @@ ChainInbox::Received ChainInbox::on_response(std::uint32_t request_id, const Cha
 	return { applied == ChainCall::Applied::advanced ? Verdict::advanced : Verdict::ignored, call, read };
 }
 
-ChainInbox::Received ChainInbox::on_push(std::uint32_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms) {
+ChainInbox::Received ChainInbox::on_push(std::uint16_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms) {
 	const auto found = slots_.find(request_id);
-	if (found == slots_.end() || !found->second.answered) return { Verdict::ignored, nullptr, false };
+	if (found == slots_.end() || !found->second.call) return { Verdict::broken, nullptr, false };
+	if (!found->second.answered) return { Verdict::ignored, nullptr, false };
 	const auto call = found->second.call;
 	const bool read = found->second.read;
 	const auto applied = call->apply(envelope, now_ms);
 	if (applied == ChainCall::Applied::other_chain) return { Verdict::ignored, call, read };
 	if (applied == ChainCall::Applied::broken) return { Verdict::broken, call, read };
-	if (envelope.state != ChainState::pending) slots_.erase(found);
+	if (envelope.state != ChainState::pending || found->second.moved) slots_.erase(found);
 	return { applied == ChainCall::Applied::advanced ? Verdict::advanced : Verdict::ignored, call, read };
 }
 
-ChainInbox::Received ChainInbox::on_error(std::uint32_t request_id) {
+ChainInbox::Received ChainInbox::on_error(std::uint16_t request_id) {
 	const auto found = slots_.find(request_id);
-	if (found == slots_.end() || found->second.answered) return { Verdict::broken, nullptr, false };
+	if (found == slots_.end() || found->second.answered || found->second.given_up) return { Verdict::broken, nullptr, false };
 	const Received received{ Verdict::advanced, found->second.call, found->second.read };
 	slots_.erase(found);
 	return received;
+}
+
+ChainInbox::Verdict ChainInbox::on_given_up(std::uint16_t request_id, ServiceFrameKind kind, bool end_stream) {
+	const auto found = slots_.find(request_id);
+	if (found == slots_.end() || !found->second.given_up || service_frame_side(kind) != ServiceFrameSide::caller) return Verdict::broken;
+	Slot& slot = found->second;
+	if (kind == ServiceFrameKind::push && !slot.answered) return Verdict::ignored;
+	if (kind != ServiceFrameKind::push && std::exchange(slot.answered, true)) return Verdict::broken;	//応答は 1 つだけ
+	if (end_stream || kind == ServiceFrameKind::error || slot.moved) slots_.erase(found);
+	return Verdict::ignored;
 }
 
 std::vector<std::shared_ptr<ChainCall>> ChainInbox::on_disconnect() {
