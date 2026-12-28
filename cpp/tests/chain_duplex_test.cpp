@@ -55,13 +55,13 @@ struct Endpoint {
 		CHECK(received.verdict != ChainInbox::Verdict::broken);
 	}
 
-	std::uint32_t call(const std::shared_ptr<ChainCall>& target) {
+	std::uint16_t call(const std::shared_ptr<ChainCall>& target) {
 		const Json params = Json::object({ { "ctx", portus::to_json(target->context()) } });
 		const std::string bytes = *portus::cbor_encode(params).bytes;
 		const auto id = inbox.open(target);
 		sending.push_back(portus::ServiceFrame{
 			.kind = ServiceFrameKind::request,
-			.request_id = static_cast<std::uint16_t>(id),
+			.request_id = id,
 			.end_stream = true,
 			.body = *portus::encode_service_request({ 0x7001, 1, "x", {}, bytes }),
 		});
@@ -75,7 +75,7 @@ struct Endpoint {
 			frames.push_back(portus::ServiceFrame{
 				.kind = frame.kind,
 				.request_id = static_cast<std::uint16_t>(frame.to.request_id),
-				.end_stream = frame.kind == ServiceFrameKind::error,
+				.end_stream = frame.end_stream,
 				.body = std::move(frame.body),
 			});
 		}

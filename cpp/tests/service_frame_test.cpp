@@ -15,12 +15,25 @@ using portus::ServiceFramePeekStatus;
 using portus::ServiceFrameReader;
 using portus::ServiceFrameReassembler;
 using portus::ServiceGoawayView;
-using portus::ServiceReassemblyLimits;
 using portus::ServiceRequestView;
+
+using namespace std::chrono_literals;
 
 static std::string bytes(std::initializer_list<int> values) {
 	std::string out;
 	for (const int value : values) out.push_back(static_cast<char>(value));
+	return out;
+}
+
+//論理メッセージ 1 つを、読み終えた物理フレームの列にする
+static std::vector<ServiceFrame> chunks_of(ServiceFrameKind kind, std::uint16_t id, std::size_t body, std::size_t budget = portus::kServiceBudgetIpv6Min) {
+	const auto wires = portus::encode_service_message(kind, id, std::string(body, 'a'), true, budget);
+	std::vector<ServiceFrame> out;
+	ServiceFrameReader reader;
+	for (const std::string& wire : wires.value()) {
+		reader.append(wire);
+		out.push_back(reader.next().value());
+	}
 	return out;
 }
 
@@ -192,7 +205,7 @@ TEST(service_frame_rejects_bad_headers_and_crc, "service_frame: 非正規 var15�
 
 TEST(service_frame_chunk_and_reassembly, "service_frame: チャンク分割・インターリーブ・再構築・1MiB 転送が成立する") {
 	//1MiB 論理メッセージを 1152B 予算で分割し、別キーの短い制御フレームとインターリーブして再構築
-	std::string payload(portus::kServiceFrameDefaultMaxLogicalBody, '\0');
+	std::string payload(portus::kServiceFrameMaxLogicalBody, '\0');
 	for (std::size_t i = 0; i < payload.size(); ++i) payload[i] = static_cast<char>((i * 13 + 7) & 0xFF);
 	const auto chunks = portus::encode_service_message(
 		ServiceFrameKind::response, 65534, payload, false, portus::kServiceBudgetIpv6Min);
@@ -283,19 +296,96 @@ TEST(service_frame_reassembly_p0_counterexamples, "service_frame: P0 反例 (pus
 		CHECK(reassembler.failed());
 	}
 
-	//6. 再構築タイムアウト
+	//6. 続きのチャンクが届かないままの期限切れ
 	{
-		ServiceReassemblyLimits limits{};
-		limits.timeout = std::chrono::milliseconds{ 100 };
-		ServiceFrameReassembler reassembler(limits);
-		ServiceFrameReader reader;
+		ServiceFrameReassembler reassembler;
 		const auto t0 = ServiceFrameReassembler::Clock::now();
-		reader.append(portus::encode_service_chunk(ServiceFrameKind::request, 7, 7, 8, std::string(600, 'a'), true).value());
-		CHECK(!reassembler.push(*reader.next(), t0).has_value());
-		CHECK(reassembler.check_timeouts(t0 + std::chrono::milliseconds{ 50 }));
-		CHECK(!reassembler.check_timeouts(t0 + std::chrono::milliseconds{ 150 }));
+		CHECK(!reassembler.push(ServiceFrame(chunks_of(ServiceFrameKind::request, 7, 3000)[0]), t0).has_value());
+		CHECK(reassembler.check_timeouts(t0 + portus::kServiceFrameReassemblyIdle));
+		CHECK(!reassembler.check_timeouts(t0 + portus::kServiceFrameReassemblyIdle + 1ms));
 		CHECK(reassembler.failed());
 	}
+}
+
+TEST(service_frame_slow_line, "service_frame: 全体で 10 秒を超えても、チャンクが届き続ける間は受け取る") {
+	ServiceFrameReassembler reassembler;
+	auto now = ServiceFrameReassembler::Clock::now();
+	const auto started = now;
+	const auto slow = chunks_of(ServiceFrameKind::response, 7, portus::kServiceFrameMaxLogicalBody, portus::kServiceBudgetTlsRecord);
+	std::optional<ServiceFrame> whole;
+	for (const ServiceFrame& chunk : slow) {
+		CHECK(!whole.has_value() && reassembler.check_timeouts(now));
+		whole = reassembler.push(ServiceFrame(chunk), now);
+		CHECK(!reassembler.failed());
+		now += 9s;
+	}
+	CHECK(whole && whole->body.size() == portus::kServiceFrameMaxLogicalBody);
+	CHECK(now - started > 500s);
+}
+
+TEST(service_frame_idle_is_per_message, "service_frame: 期限は再構築ごとに数え、ほかの番号のチャンクでは延びない") {
+	const auto t0 = ServiceFrameReassembler::Clock::now();
+	const auto stalled = chunks_of(ServiceFrameKind::response, 7, 3000);
+	const auto moving = chunks_of(ServiceFrameKind::response, 8, 20000);
+	for (const bool by_push : { true, false }) {
+		ServiceFrameReassembler reassembler;
+		(void)reassembler.push(ServiceFrame(stalled[0]), t0);
+		(void)reassembler.push(ServiceFrame(moving[0]), t0);
+		(void)reassembler.push(ServiceFrame(moving[1]), t0 + 9s);
+		CHECK(reassembler.check_timeouts(t0 + 10s));
+		if (by_push) (void)reassembler.push(ServiceFrame(stalled[1]), t0 + 11s);
+		else CHECK(!reassembler.check_timeouts(t0 + 11s));
+		CHECK(reassembler.failed());
+	}
+}
+
+TEST(service_frame_eight_at_once, "service_frame: 最大の body を 8 件混ぜて受け取り、分割しないフレームは数えず、9 件目の分割で切る") {
+	ServiceFrameReassembler reassembler;
+	std::vector<std::vector<ServiceFrame>> sending;
+	for (std::uint16_t id = 1; id <= portus::kServiceFrameMaxReassemblies; ++id) {
+		//向きの違う番号空間 (request と response) も合わせて数える
+		sending.push_back(chunks_of(id % 2 == 0 ? ServiceFrameKind::request : ServiceFrameKind::response, id, portus::kServiceFrameMaxLogicalBody, portus::kServiceBudgetTlsRecord));
+	}
+	std::size_t done = 0;
+	for (std::size_t at = 0; at < sending[0].size(); ++at) {
+		for (const auto& message : sending) done += reassembler.push(ServiceFrame(message[at])).has_value() ? 1 : 0;
+		if (at == 0) {
+			CHECK_EQ(reassembler.active_count(), portus::kServiceFrameMaxReassemblies);
+			CHECK(reassembler.push(ServiceFrame{ .kind = ServiceFrameKind::push, .request_id = 99, .body = "\xa0" }).has_value());
+		}
+	}
+	CHECK(!reassembler.failed());
+	CHECK_EQ(done, portus::kServiceFrameMaxReassemblies);
+	CHECK_EQ(reassembler.buffered_bytes(), 0u);
+
+	for (const auto& message : sending) CHECK(!reassembler.push(ServiceFrame(message[0])).has_value() && !reassembler.failed());
+	CHECK(!reassembler.push(ServiceFrame(chunks_of(ServiceFrameKind::response, 100, 3000)[0])).has_value());
+	CHECK(reassembler.failed());
+}
+
+TEST(service_frame_budget_floor, "service_frame: 最小の fragment を割る frameBudget を送る前に断り、下限では最大の body が枚数の上限に収まる") {
+	for (const std::size_t budget : { std::size_t{ 64 }, portus::kServiceBudgetMin - 1, portus::kServiceFrameMaxWireBytes + 1 }) {
+		CHECK(!portus::encode_service_message(ServiceFrameKind::response, 7, std::string(3000, 'a'), true, budget).has_value());
+		CHECK(!portus::encode_service_message(ServiceFrameKind::response, 7, "\xa0", true, budget).has_value());
+	}
+	CHECK(!portus::encode_service_message(ServiceFrameKind::response, 7, std::string(portus::kServiceFrameMaxLogicalBody + 1, 'a'), true).has_value());
+	const auto smallest = chunks_of(ServiceFrameKind::response, 7, portus::kServiceFrameMaxLogicalBody, portus::kServiceBudgetMin);
+	CHECK_EQ(smallest.size(), portus::kServiceFrameMaxChunks);
+	ServiceFrameReassembler reassembler;
+	std::optional<ServiceFrame> whole;
+	for (const ServiceFrame& chunk : smallest) whole = reassembler.push(ServiceFrame(chunk));
+	CHECK(whole && !reassembler.failed() && whole->body.size() == portus::kServiceFrameMaxLogicalBody);
+}
+
+TEST(service_frame_assembling, "service_frame: 再構築が途中の番号を、向きごとに答える") {
+	ServiceFrameReassembler reassembler;
+	const auto message = chunks_of(ServiceFrameKind::push, 7, 1500);
+	CHECK_EQ(message.size(), 2u);
+	(void)reassembler.push(ServiceFrame(message[0]));
+	CHECK(reassembler.assembling(ServiceFrameKind::push, 7) && reassembler.assembling(ServiceFrameKind::response, 7));
+	CHECK(!reassembler.assembling(ServiceFrameKind::request, 7) && !reassembler.assembling(ServiceFrameKind::push, 8));
+	CHECK(reassembler.push(ServiceFrame(message[1])).has_value());
+	CHECK(!reassembler.assembling(ServiceFrameKind::push, 7));
 }
 
 TEST(service_frame_rejects_bad_body, "service_frame: 残りを超える長さの field を拒否する") {

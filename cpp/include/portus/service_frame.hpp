@@ -28,8 +28,6 @@ inline constexpr std::size_t kServiceFrameChunkMinLength = 9;				//kind(1) + req
 inline constexpr std::size_t kServiceFrameChunkTrailerBytes = 4;			//firstId(2) + nextId(2)
 inline constexpr std::size_t kServiceFrameMaxNormalBody = 32761;			//32767 - (2+1+2+1)
 inline constexpr std::size_t kServiceFrameMaxChunkFragment = 32757;			//32767 - (2+1+2+4+1)
-inline constexpr std::size_t kServiceFrameDefaultMaxLogicalBody = 1048571;	//旧仕様の論理 body 上限 (1 MiB - 5 B) を維持
-inline constexpr std::size_t kServiceFrameDefaultMaxLength = 1024 * 1024;	//旧設定互換: max_logical_body = max_frame_length - 5
 
 //経路別 frameBudget 推奨プロファイル (オンワイヤ物理フレーム長、length・CRC 込み)
 inline constexpr std::size_t kServiceBudgetIpv6Min = 1152;					//IPv6 最小 MTU 1280B + 12B TS + SACK 余裕 (WSS/TLS1.3)
@@ -38,11 +36,18 @@ inline constexpr std::size_t kServiceBudgetTlsRecord = 16376;				//TLS 1.3 単�
 inline constexpr std::size_t kServiceBudgetTlsTwoRecords = 32760;			//TLS 1.3 2 レコード (32768B - 8B WS C->S)
 inline constexpr std::size_t kServiceBudgetLocalMax = kServiceFrameMaxWireBytes;
 
-//再構築の既定上限
-inline constexpr std::size_t kServiceFrameDefaultMinNonFinalFragment = 512;
-inline constexpr std::size_t kServiceFrameDefaultMaxChunks = 2048;
-inline constexpr std::size_t kServiceFrameDefaultMaxReassemblies = 8;
-inline constexpr std::size_t kServiceFrameDefaultMaxReassemblyBytes = 8 * 1024 * 1024;
+//版の定数。片方の端だけが違う値を持つと、正しい相手を切ってしまうので、設定では変えられない。変えるときは版を上げる
+inline constexpr std::size_t kServiceFrameMaxLogicalBody = 1048571;			//論理メッセージ 1 つの body (1 MiB - 5 B)
+inline constexpr std::size_t kServiceFrameMinNonFinalFragment = 512;		//最後でないチャンクの fragment の最小
+inline constexpr std::size_t kServiceFrameMaxChunks = 2048;					//論理メッセージ 1 つのチャンク数
+inline constexpr std::size_t kServiceFrameMaxReassemblies = 8;				//片方向で同時に分割中の論理メッセージ。送信側が守り、受信側は 9 件目で切る
+inline constexpr std::size_t kServiceFrameMaxReassemblyBytes = 8 * 1024 * 1024;	//片方向の再構築の合計
+inline constexpr std::chrono::seconds kServiceFrameReassemblyIdle{ 10 };	//この間、続きのチャンクが届かなければ切る。全体の時間には期限が無い
+inline constexpr std::size_t kServiceBudgetMin = kServiceFrameMinNonFinalFragment + 10;	//これより小さい frameBudget では、自分の分割が最小の fragment を割る
+inline constexpr std::size_t kServiceRequestIdSoftLimit = 49152;			//使用中の requestId がここに達したら goaway を送る (75%)
+
+static_assert(kServiceFrameMaxChunks * kServiceFrameMinNonFinalFragment >= kServiceFrameMaxLogicalBody);
+static_assert(kServiceFrameMaxReassemblies * kServiceFrameMaxLogicalBody <= kServiceFrameMaxReassemblyBytes);
 
 inline constexpr std::uint8_t kServiceFrameKindFlagChunk = 0x80;
 inline constexpr std::uint8_t kServiceFrameKindFlagEndStream = 0x40;
@@ -78,8 +83,15 @@ struct ServiceFrame {
 	std::string body;			//chunked=true のときは fragment
 };
 
+//goaway の reasonCode。知らない値が来ても、同じに扱う
+enum class ServiceGoawayReason : std::uint16_t {
+	request_ids = 1,	//使用中の requestId が上限に近い
+	shared_memory = 2,	//共有メモリの設定を変える
+	planned_stop = 3,	//計画した停止
+};
+
 struct ServiceGoawayView {
-	std::uint16_t last_accepted_id = 0;
+	std::uint16_t last_accepted_id = 0;	//記録用。番号は巡回し、分割で受付の順も入れ替わるので、要求が受け付けられたかの判定に使わない
 	std::uint16_t reason_code = 0;
 };
 
@@ -120,10 +132,11 @@ struct ServiceFramePeek {
 
 //論理メッセージ 1 つを frame_budget 以下の 1 枚以上の物理フレーム列に符号化する
 //frame_budget 内に収まる場合は非チャンク 1 枚、超える場合はローカル局所 nextId でチャンク分割する
+//frame_budget が kServiceBudgetMin 未満なら、分割が要らなくても空 (大きいメッセージだけが相手に切られる設定を、始めから断る)
+//同時に分割中の数は数えない。同じ接続で kServiceFrameMaxReassemblies 件を超えて混ぜないのは、送る側の役目
 [[nodiscard]] std::optional<std::vector<std::string>> encode_service_message(ServiceFrameKind kind,
 	std::uint16_t request_id, std::string_view body, bool end_stream,
-	std::size_t frame_budget = kServiceFrameMaxWireBytes,
-	std::size_t max_logical_body = kServiceFrameDefaultMaxLogicalBody);
+	std::size_t frame_budget = kServiceFrameMaxWireBytes);
 
 [[nodiscard]] std::string encode_service_goaway(const ServiceGoawayView& goaway);
 [[nodiscard]] std::optional<ServiceGoawayView> decode_service_goaway(std::string_view body) noexcept;
@@ -148,29 +161,22 @@ private:
 	bool failed_ = false;
 };
 
-struct ServiceReassemblyLimits {
-	std::size_t max_logical_body = kServiceFrameDefaultMaxLogicalBody;
-	std::size_t min_non_final_fragment = kServiceFrameDefaultMinNonFinalFragment;
-	std::size_t max_chunks = kServiceFrameDefaultMaxChunks;
-	std::size_t max_concurrent = kServiceFrameDefaultMaxReassemblies;
-	std::size_t max_total_bytes = kServiceFrameDefaultMaxReassemblyBytes;
-	std::chrono::milliseconds timeout{ 10000 };
-};
-
 //物理フレーム列を論理メッセージへ再構築する。再構築・順序排他キーは (dirBit, firstId)
 //  dirBit=0: request、dirBit=1: response/error/push。同一キーで進行中のチャンクがある間の割込 (非チャンク含む) はプロトコルエラー
 class ServiceFrameReassembler {
 public:
 	using Clock = std::chrono::steady_clock;
 
-	explicit ServiceFrameReassembler(ServiceReassemblyLimits limits = {}) : limits_(limits) {}
-
 	//物理フレームを 1 枚受け取り、論理メッセージが完成したら返す。プロトコル違反なら failed() が true になる
 	[[nodiscard]] std::optional<ServiceFrame> push(ServiceFrame&& frame, Clock::time_point now = Clock::now());
-	//期限切れの未完チャンクがあれば failed() を true にして false を返す
+	//続きのチャンクが kServiceFrameReassemblyIdle を超えて届かないものがあれば、failed() を true にして false を返す
+	//  active_count() が 0 でない間は、数秒おきに呼ぶ。届かなくなった相手は、push では見つけられない
 	[[nodiscard]] bool check_timeouts(Clock::time_point now = Clock::now()) noexcept;
 	//切断・再接続時に未完チャンクをすべて破棄する
 	void reset() noexcept;
+
+	//その番号の再構築が途中か。向きは kind で見分ける (response・error・push は同じ)。途中の番号は使い回さない
+	[[nodiscard]] bool assembling(ServiceFrameKind kind, std::uint16_t first_id) const noexcept { return active_.contains(make_key(kind, first_id)); }
 
 	[[nodiscard]] bool failed() const noexcept { return failed_; }
 	[[nodiscard]] std::size_t active_count() const noexcept { return active_.size(); }
@@ -182,7 +188,7 @@ private:
 		bool end_stream = false;
 		std::uint16_t expected_next_id = 0;
 		std::size_t chunks = 0;
-		Clock::time_point started_at{};
+		Clock::time_point last_chunk_at{};
 		std::unordered_set<std::uint16_t> seen_ids;
 		std::string body;
 	};
@@ -192,7 +198,6 @@ private:
 		return (dir_bit << 16) | first_id;
 	}
 
-	ServiceReassemblyLimits limits_;
 	std::unordered_map<std::uint32_t, Entry> active_;
 	std::size_t total_bytes_ = 0;
 	bool failed_ = false;

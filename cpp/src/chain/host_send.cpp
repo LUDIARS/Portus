@@ -81,7 +81,7 @@ void ChainHost::send_pieces(const ChainDestination& to, ServiceFrameKind first, 
 	const auto pieces = split_chain_envelope(std::move(envelope), to.encoding, options_.max_body_bytes);
 	for (std::size_t i = 0; i < pieces.size() && (i == 0 || rest); ++i) {
 		const ServiceFrameKind kind = i == 0 ? first : ServiceFrameKind::push;
-		out.frames.push_back(ChainOutgoing{ to, kind, encode_chain_envelope(pieces[i], to.encoding), std::nullopt });
+		out.frames.push_back(ChainOutgoing{ to, kind, encode_chain_envelope(pieces[i], to.encoding), std::nullopt, pieces[i].state != ChainState::pending });
 	}
 }
 

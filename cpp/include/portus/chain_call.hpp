@@ -3,13 +3,16 @@
 //呼ぶ側が持つ、待っているチェーン 1 つと、接続 1 本の受信の振り分け (AIFormat protocol/stateful-process-chain.md、service-transport.md「push」)
 //  Thread-safety: not thread-safe。接続と同じスレッド (イベントループか strand) から使う
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "portus/chain_message.hpp"
+#include "portus/service_frame.hpp"
 
 namespace portus {
 
@@ -63,24 +66,32 @@ private:
 	std::int64_t finish_ms_ = 0;	//完了の期限に、通信の分を足した時刻
 };
 
-//接続 1 本の requestId と、待っているチェーンの対応
+//サービス間の接続 1 本の requestId と、待っているチェーンの対応
+//  番号は 1〜65535 を巡回する。終端を受け取るか、同じ接続で届け先が移るまで、使い回さない (service-transport.md「16 bit requestId」「push」)
 class ChainInbox {
 public:
-	//チェーンの操作に使う番号を取る。待っている番号とは重ならない
-	std::uint32_t open(const std::shared_ptr<ChainCall>& call) { return open_slot(call, false); }
+	//assembling は、その番号への応答か push の再構築が途中かを答える (ServiceFrameReassembler::assembling)。届け先が移っても、途中の番号は放さない
+	explicit ChainInbox(std::function<bool(std::uint16_t request_id)> assembling = {}) : assembling_(std::move(assembling)) {}
+
+	//チェーンの操作に使う番号を取る。待っている番号とは重ならない。空きが無ければ 0
+	//  waiting が kServiceRequestIdSoftLimit に達したら goaway を送り、新しい要求は新しい接続で出す
+	[[nodiscard]] std::uint16_t open(const std::shared_ptr<ChainCall>& call) { return open_slot(call, false); }
 	//ReadChain に使う番号を取る。答えを受け取ると、push の届け先もこの番号へ移る
-	std::uint32_t open_read(const std::shared_ptr<ChainCall>& call) { return open_slot(call, true); }
-	//チェーンでない要求の番号も、同じ接続では重ならないようにここから取る。答えを受け取ったら close する
-	std::uint32_t open_plain();
-	void close_plain(std::uint32_t request_id);
+	[[nodiscard]] std::uint16_t open_read(const std::shared_ptr<ChainCall>& call) { return open_slot(call, true); }
+	//チェーンでない要求の番号も、同じ接続では重ならないようにここから取る。答えを受け取ったら close する。待つのをやめるときは give_up
+	[[nodiscard]] std::uint16_t open_plain();
+	void close_plain(std::uint16_t request_id);
+	//待つのをやめる。番号は終端が届くまで放さず、届いた物は on_given_up で捨てる
+	void give_up(std::uint16_t request_id);
 
 	//届いた答えを解析する前に、何への答えかを引く
 	enum class Waits {
-		nothing,	//待っていない。push なら捨て、response と error なら接続を切る
+		nothing,	//出していないか、終わった番号。接続を切る
 		chain,		//封筒を読んで on_response / on_push へ
 		plain,		//チェーンでない要求 (CancelChain など)。形は呼び出し側が知っている
+		given_up,	//待つのをやめた。body を読まずに on_given_up へ
 	};
-	Waits waits_for(std::uint32_t request_id) const;
+	Waits waits_for(std::uint16_t request_id) const;
 
 	enum class Verdict {
 		advanced,	//call が進んだ
@@ -92,10 +103,12 @@ public:
 		std::shared_ptr<ChainCall> call;	//番号に対応するもの。無ければ空
 		bool read = false;	//ReadChain への答えだった。error でも、元の要求が断られたとは限らない (結果は不明のまま)
 	};
-	Received on_response(std::uint32_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms);
-	Received on_push(std::uint32_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms);
+	Received on_response(std::uint16_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms);
+	Received on_push(std::uint16_t request_id, const ChainEnvelope& envelope, std::int64_t now_ms);
 	//error フレーム。番号は使い終わる。broken は待っていない番号
-	Received on_error(std::uint32_t request_id);
+	Received on_error(std::uint16_t request_id);
+	//待つのをやめた番号に届いた物を捨てる。end_stream はフレームの END_STREAM (error では常に立つ)
+	Verdict on_given_up(std::uint16_t request_id, ServiceFrameKind kind, bool end_stream);
 	//接続が切れた。まだ終わっていないチェーン (張り直した接続で ReadChain を送る)
 	std::vector<std::shared_ptr<ChainCall>> on_disconnect();
 
@@ -108,13 +121,16 @@ private:
 		bool answered = false;
 		std::uint64_t order = 0;
 		bool moved = false;	//届け先が、後の要求へ移った
+		bool given_up = false;
 	};
-	std::uint32_t open_slot(const std::shared_ptr<ChainCall>& call, bool read);
-	std::uint32_t take_id();
+	std::uint16_t open_slot(const std::shared_ptr<ChainCall>& call, bool read);
+	std::uint16_t take_id();
+	bool assembling(std::uint16_t request_id) const { return assembling_ && assembling_(request_id); }
 	void release_older(const std::shared_ptr<ChainCall>& call, std::uint64_t order);
 
-	std::map<std::uint32_t, Slot> slots_;
-	std::uint32_t next_id_ = 1;
+	std::function<bool(std::uint16_t request_id)> assembling_;
+	std::map<std::uint16_t, Slot> slots_;
+	std::uint16_t next_id_ = 1;
 	std::uint64_t next_order_ = 1;
 };
 
