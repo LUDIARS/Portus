@@ -1,4 +1,4 @@
-# 一時的な調べ物: macOS のランナーの Apple clang が、cpp/ の使う標準ライブラリの部品を持つか
+# 一時的な調べ物: macOS の受信バッファと accept の失敗の扱い
 name: macos-probe
 on:
   push:
@@ -7,28 +7,31 @@ permissions:
   contents: read
 jobs:
   probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-14, macos-15, macos-26]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-26
+    timeout-minutes: 10
     steps:
       - run: |
-          sw_vers; uname -m; ls -d /Applications/Xcode*.app; brew --prefix openssl@3; which ninja cmake
-          mkdir p; cd p
-          printf '#include <thread>\n#include <stop_token>\nint main(){std::jthread t([](std::stop_token){});}\n' > jthread.cpp
-          printf '#include <charconv>\nint main(){double v;const char s[]="1.5";return std::from_chars(s,s+3,v).ec!=std::errc();}\n' > from_chars.cpp
-          printf '#include <charconv>\nint main(){char b[64];return std::to_chars(b,b+64,1.5,std::chars_format::scientific).ec!=std::errc();}\n' > to_chars.cpp
-          printf '#include <chrono>\n#include <filesystem>\nint main(){auto t=std::filesystem::file_time_type::clock::now();auto s=std::chrono::clock_cast<std::chrono::system_clock>(t);(void)s;}\n' > clock_cast.cpp
-          printf '#include <chrono>\n#include <filesystem>\nint main(){auto t=std::filesystem::file_time_type::clock::now();auto s=std::chrono::file_clock::to_sys(t);(void)s;}\n' > to_sys.cpp
-          printf '#include <expected>\nint main(){std::expected<int,int> e=1;return *e-1;}\n' > expected.cpp
-          for x in /Applications/Xcode*.app; do
-            [ -L "$x" ] && continue
-            export DEVELOPER_DIR=$x/Contents/Developer
-            echo "=== $x"; xcrun clang++ --version | head -1
-            echo '#include <version>' | xcrun clang++ -std=c++23 -x c++ -dM -E - | grep -E '_LIBCPP_VERSION |__cpp_lib_(to_chars|jthread|chrono|expected) ' || true
-            for min in 13.3 15.0; do for f in *.cpp; do
-              for extra in "" "-D_LIBCPP_ENABLE_EXPERIMENTAL"; do
-                if xcrun clang++ -std=c++23 -mmacosx-version-min=$min $extra $f -o t 2>e.txt && ./t; then echo "ok   $min $f $extra"; else echo "FAIL $min $f $extra: $(grep -m1 error e.txt)"; fi
-              done; done; done
-          done
+          cat > r.cpp <<'C'
+          #include <arpa/inet.h>
+          #include <cstdio>
+          #include <cstring>
+          #include <fcntl.h>
+          #include <netinet/in.h>
+          #include <sys/socket.h>
+          #include <unistd.h>
+          #include <vector>
+          int get(int fd,int opt=SO_RCVBUF){int v=0;socklen_t n=sizeof v;getsockopt(fd,SOL_SOCKET,opt,&v,&n);return v;}
+          void run(int bytes,bool before,bool after){
+            int l=socket(AF_INET,SOCK_STREAM,0);sockaddr_in a{};a.sin_family=AF_INET;a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+            bind(l,(sockaddr*)&a,sizeof a);listen(l,4);socklen_t n=sizeof a;getsockname(l,(sockaddr*)&a,&n);
+            int c=socket(AF_INET,SOCK_STREAM,0);int d=get(c);
+            if(before)setsockopt(c,SOL_SOCKET,SO_RCVBUF,&bytes,sizeof bytes);int p=get(c);
+            connect(c,(sockaddr*)&a,sizeof a);int q=get(c);int r=0;
+            if(after)r=setsockopt(c,SOL_SOCKET,SO_RCVBUF,&bytes,sizeof bytes);int z=get(c);
+            int s=accept(l,0,0);fcntl(s,F_SETFL,O_NONBLOCK);std::vector<char>b(65536,'x');size_t t=0;
+            for(int i=0;i<200;++i){ssize_t w=send(s,b.data(),b.size(),0);if(w>0)t+=w;else usleep(2000);}
+            printf("bytes=%d before=%d after=%d: default=%d preconnect=%d connected=%d reset=%d(rc %d) server_sndbuf=%d absorbed=%zu\n",bytes,before,after,d,p,q,z,r,get(s,SO_SNDBUF),t);
+            close(s);close(c);close(l);}
+          int main(){for(int b:{16384,32768,65536,131072,262144}){run(b,true,false);run(b,true,true);run(b,false,true);}run(0,false,false);}
+          C
+          xcrun clang++ -std=c++23 r.cpp -o r && ./r; sysctl net.inet.tcp | grep -E "space|auto|buf"
