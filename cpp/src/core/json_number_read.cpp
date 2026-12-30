@@ -1,12 +1,13 @@
 // Domain: foundation-runtime
 #include "json_number.hpp"
+#include "read_float.hpp"
 
 #include <charconv>
 #include <cstddef>
 #include <limits>
 #include <system_error>
 
-//JSON の数値の字句を double にする。strtod はロケールの小数点に従い、字句を NUL 終端の文字列へ写す必要もあるので使わない
+//JSON の数値の字句を double にする。strtod はロケールの小数点に従うので直接は使わない (read_float.hpp)
 namespace portus::detail {
 
 namespace {
@@ -63,11 +64,10 @@ bool magnitude_at_least_one(std::string_view literal) {
 
 std::optional<double> read_json_number(std::string_view literal) {
 	if (literal.empty()) return std::nullopt;
-	const char* const first = literal.data();
-	const char* const last = first + literal.size();
+	const char* const last = literal.data() + literal.size();
 	double value = 0;
 	//既定の書式 (general) は先頭の '-' と、指数の e・E と符号を受ける。'+' の先頭や空白は受けない (JSON の文法も受けない)
-	const std::from_chars_result read = std::from_chars(first, last, value);
+	const std::from_chars_result read = read_float(literal, value, std::chars_format::general);
 	if (read.ptr != last) return std::nullopt;
 	if (read.ec == std::errc()) return value;
 	if (read.ec != std::errc::result_out_of_range) return std::nullopt;

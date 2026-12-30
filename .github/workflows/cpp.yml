@@ -1,4 +1,4 @@
-# C++ 版 (cpp/) のビルドとテスト。Linux は GCC (サニタイザ付きも) と clang、Windows は MSVC で回す。
+# C++ 版 (cpp/) のビルドとテスト。Linux は GCC (サニタイザ付きも) と clang、Windows は MSVC、macOS は Apple clang で回す。
 # OpenSSL はランナーが持つもの (Windows は 4 でも回す)、Lorica はセットアップ時に用意する。
 name: cpp
 
@@ -155,3 +155,31 @@ jobs:
           name: portus-service-key-${{ matrix.config.name }}
           path: build/${{ matrix.config.tool }}
           if-no-files-found: error
+
+  # Lorica の強化は macOS に対応しないので、強化なしで用意する (cpp/README.md の「ビルド」)
+  macos:
+    name: macos (apple clang)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: LUDIARS/Lorica
+          ref: bf6e494bb709b9c567e1f73c40968e35553dffe1 # macOS で強化なしの構成を通せる版
+          path: .ci/lorica
+          persist-credentials: false
+      - name: Install Lorica
+        run: |
+          cmake -S .ci/lorica -B lorica-build -DCMAKE_BUILD_TYPE=Release -DLORICA_BUILD_PROTECTION=OFF
+          cmake --build lorica-build
+          cmake --install lorica-build --prefix "$RUNNER_TEMP/lorica"
+      # 古い macOS で使えない標準ライブラリの部品を使っていないことも、下限の指定で確かめる
+      - name: Configure
+        run: cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 "-DCMAKE_PREFIX_PATH=$RUNNER_TEMP/lorica;$(brew --prefix openssl@3)"
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error

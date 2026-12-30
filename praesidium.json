@@ -1343,6 +1343,18 @@
       "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
     },
     {
+      "file": "cpp/src/core/read_float.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/src/core"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
+      "file": "cpp/tests/read_float_test.cpp",
+      "standard": "c++23",
+      "includes": ["cpp/include", "cpp/tests"],
+      "defines": ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "_WIN32_WINNT=0x0A00"]
+    },
+    {
       "file": "cpp/src/core/json_object_builder.cpp",
       "standard": "c++23",
       "includes": ["cpp/include", "cpp/src/paging"],
