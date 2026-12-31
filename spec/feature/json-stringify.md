@@ -89,7 +89,7 @@ Portus の `Json` はオブジェクトを `std::vector<Member>` で持ち、書
 
 ### 数値の解析
 
-数値の字句は文法を確かめた後、写さずに `std::from_chars` で最も近い `double` にする (`src/core/json_number_read.cpp`)。従来の `strtod` は字句を `std::string` に写し (予算に計上されない確保)、C のロケールの小数点に従っていた (小数点が `,` のロケールでは `1.5` を `1` と読み、`dump` との往復が壊れる)。
+数値の字句は文法を確かめた後、写さずに `std::from_chars` で最も近い `double` にする (`src/core/json_number_read.cpp`。浮動小数の `from_chars` を持たない macOS だけは、`src/core/read_float.cpp` が字句を写し、"C" ロケールの `strtod_l` で読む)。従来の `strtod` は字句を `std::string` に写し (予算に計上されない確保)、C のロケールの小数点に従っていた (小数点が `,` のロケールでは `1.5` を `1` と読み、`dump` との往復が壊れる)。
 
 - 範囲外は `JSON.parse` と同じく、絶対値が大きすぎれば ±Infinity、小さすぎれば ±0。`from_chars` は範囲外のとき値を書かないので、最初の 0 でない桁の位と指数の和の符号で方向を決める (指数は飽和させて読むので `1e99999999999999999999` も Infinity)
 - 非正規化数 (`5e-324` など) は 0 にしない

@@ -78,7 +78,20 @@ PostgreSQL 接続層 `portus::postgres` は libpq が要る任意ターゲット
 |---|---|
 | Linux (gcc 13 / clang 18) | テスト全通過。ASan + UBSan、TSan でも通過 |
 | Windows (Winsock) | コードは `#ifdef _WIN32` で対応済み。MinGW-w64 で OpenSSL に依存しないファイルの構文・型検査のみ実施。**実機でのビルドと実行は未確認** |
-| macOS | 未確認 (POSIX 側のコードを使う) |
+| macOS (Apple clang、arm64) | CI で全テスト通過。Xcode 26 以降が要る (下記) |
+
+macOS では、Lorica (`bf6e494` 以降) を `-DLORICA_BUILD_PROTECTION=OFF` で用意し、OpenSSL は Homebrew の `openssl@3` を使う。
+
+```
+brew install cmake ninja openssl@3
+cmake -S <lorica> -B lorica-build -DCMAKE_BUILD_TYPE=Release -DLORICA_BUILD_PROTECTION=OFF
+cmake --build lorica-build && cmake --install lorica-build --prefix <インストール先>
+cmake -S cpp -B cpp/build -G Ninja "-DCMAKE_PREFIX_PATH=<インストール先>;$(brew --prefix openssl@3)"
+```
+
+- Xcode 26 以降が要る (`std::jthread` を持つ libc++)。できたものは macOS 13.3 以降で動かせる (`CMAKE_OSX_DEPLOYMENT_TARGET`。浮動小数の `std::to_chars` の下限)。
+- Lorica の強化 (`lorica_harden_target`) は macOS に対応しないので付かない。コンパイラの既定のまま作り、構成時にそう表示する。Windows と Linux ではこれまでどおり必ず付ける。
+- 浮動小数の `std::from_chars` は macOS 26 からなので、`src/core/read_float.cpp` が `strtod_l` ("C" ロケール) で代える。値と範囲外の扱いは同じ。
 
 ## HTTP
 

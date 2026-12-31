@@ -1,6 +1,8 @@
 // Domain: foundation-runtime
 #include "portus/text.hpp"
 
+#include "../core/read_float.hpp"
+
 #include <bit>
 #include <charconv>
 #include <limits>
@@ -81,7 +83,7 @@ std::optional<double> parse_radix_integer(std::string_view digits, int radix) {
 
 	const std::string hex = radix == 16 ? std::string(digits) : to_hex_digits(digits, radix);
 	double value = 0;
-	const auto result = std::from_chars(hex.data(), hex.data() + hex.size(), value, std::chars_format::hex);
+	const auto result = detail::read_float(hex, value, std::chars_format::hex);
 	if (result.ec == std::errc::result_out_of_range) return kInfinity;	//2^1024 へ丸め上がった
 	if (result.ec != std::errc() || result.ptr != hex.data() + hex.size()) return std::nullopt;
 	return value;
@@ -148,7 +150,7 @@ std::optional<double> parse_decimal(std::string_view s) {
 
 	//from_chars は先頭の '+' を受けないので、符号は後で付ける
 	double value = 0;
-	const auto result = std::from_chars(body.data(), body.data() + body.size(), value, std::chars_format::general);
+	const auto result = detail::read_float(body, value, std::chars_format::general);
 	if (result.ec == std::errc::result_out_of_range) {
 		value = overflows_upward(*parts) ? kInfinity : 0.0;
 	} else if (result.ec != std::errc() || result.ptr != body.data() + body.size()) {

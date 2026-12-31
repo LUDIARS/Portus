@@ -374,6 +374,10 @@ TEST(ws_accept_backoff, "WebSocket: fd を使い切って accept が失敗して
 		cpu = testing::cpu_seconds_during(300);
 	}
 	CHECK(cpu < 0.1);
+	if (testing::kFailedAcceptDropsPeer) {
+		close_socket(fd);
+		fd = connect_tcp("127.0.0.1", s.port, 2000);
+	}
 
 	const std::string req = "GET / HTTP/1.1\r\nHost: x\r\n\r\n";
 	socket_send(fd, req.data(), req.size());

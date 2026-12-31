@@ -209,7 +209,7 @@ Node 版 Aedilis の `startAuth` / `refreshPublicKeys` (auth.md §4.2) の繰り
 1. 前後の ECMAScript の空白 (`ecma_trim` と同じ集合) を除く。空なら `0`
 2. `0x`/`0X` + 16 進数字 1 個以上、`0o`/`0O` + 8 進、`0b`/`0B` + 2 進 (符号不可、小数不可)。値は最近接偶数で double に丸め、2^1024 以上は `Infinity`
 3. それ以外は `[+-]?` に続けて `Infinity`、または `数字+ ('.' 数字*)? 指数?`、または `'.' 数字+ 指数?` (指数 = `[eE][+-]?数字+`)。先頭の 0 は許す (`007` = 7)。`_` 区切り・`inf`・`NaN`・全角数字は不可
-4. どれにも合わなければ NaN (nullopt)。値は最近接偶数丸めで double にする (`std::from_chars`)。上にあふれれば ±`Infinity`、下にあふれれば符号付きの 0。`Infinity` も値として返すので、有限かどうかは呼び出し側で見る
+4. どれにも合わなければ NaN (nullopt)。値は最近接偶数丸めで double にする (`src/core/read_float.cpp`)。上にあふれれば ±`Infinity`、下にあふれれば符号付きの 0。`Infinity` も値として返すので、有限かどうかは呼び出し側で見る
 
 `iso_time` は `Date.prototype.toISOString` と同じ形にした。年 0〜9999 は `YYYY-MM-DDTHH:mm:ss.sssZ`、それ以外は符号付き 6 桁 (`-000001-…`・`+010000-…`)。負のエポックは -∞ 方向へ切り捨てて数える (`-1` は `1969-12-31T23:59:59.999Z`)。`|epoch_ms| > 8.64e15` は `std::out_of_range` (JS の `RangeError`)。暦は `gmtime` を使わずに数える (Windows の `gmtime_s` は負の `time_t` で失敗し、結果が未初期化のまま使われていた)。
 
