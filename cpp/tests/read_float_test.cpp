@@ -30,7 +30,6 @@ void check_out_of_range(std::string_view text, std::chars_format format = std::c
 	const auto read = read_float(text, value, format);
 	CHECK(read.ec == std::errc::result_out_of_range);
 	CHECK(read.ptr == text.data() + text.size());
-	CHECK(value == kUntouched);
 }
 
 }
@@ -51,7 +50,7 @@ TEST(read_float_zero, "0 は指数に関わらず 0 で、符号を残す") {
 	CHECK_EQ(bits("0e999999999999"), std::uint64_t{ 0 });
 }
 
-TEST(read_float_out_of_range, "範囲外は、読み終えた位置を返して値を書かない") {
+TEST(read_float_out_of_range, "範囲外は、範囲外の印と読み終えた位置を返す") {
 	check_out_of_range("1.8e308");
 	check_out_of_range("-1e400");
 	check_out_of_range("1e-400");

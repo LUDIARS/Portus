@@ -50,7 +50,23 @@ std::string raw_exchange(int port, const std::string& data, int timeout_ms = 300
 //  granted には OS が実際に取った大きさ (getsockopt) を入れる。Linux は頼んだ値の倍を返す
 portus::socket_t connect_with_receive_buffer(int port, int bytes, int* granted);
 
+//64 KiB を頼んだときに OS が取ってよい大きさの上限。どの環境でも、試験が送る量 (8 MiB 以上) よりずっと小さい
+//  macOS は大きさを明示しても、つながった後に MSS の 16 倍 (ループバックでは約 256 KiB) まで足す
+#ifdef __APPLE__
+inline constexpr int kSmallReceiveBuffer = 512 * 1024;
+#else
+inline constexpr int kSmallReceiveBuffer = 256 * 1024;
+#endif
+
 #ifndef _WIN32
+//accept が fd 不足で失敗したとき、macOS のカーネルは待っていた接続を捨てる (Linux は待ち行列に残し、空けば受け取れる)
+//  捨てられた相手には応答が届きようがないので、受け付けの再開は繋ぎ直して確かめる
+#ifdef __APPLE__
+inline constexpr bool kFailedAcceptDropsPeer = true;
+#else
+inline constexpr bool kFailedAcceptDropsPeer = false;
+#endif
+
 //プロセスの fd を使い切った状態を作る (accept が EMFILE で失敗する状況)。破棄で fd と上限を元に戻す
 //  上限を下げ、空いた番号を dup で埋める。spare 本だけ空けておき、呼び出し側が接続などに使う
 class FdExhaustion {

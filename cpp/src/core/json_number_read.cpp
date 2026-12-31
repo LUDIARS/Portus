@@ -71,7 +71,7 @@ std::optional<double> read_json_number(std::string_view literal) {
 	if (read.ptr != last) return std::nullopt;
 	if (read.ec == std::errc()) return value;
 	if (read.ec != std::errc::result_out_of_range) return std::nullopt;
-	//範囲外のとき from_chars は値を書かないので、JSON.parse (strtod と同じ) の結果をここで決める
+	//範囲外のときの値は当てにできないので、JSON.parse (strtod と同じ) の結果をここで決める
 	const double magnitude = magnitude_at_least_one(literal) ? std::numeric_limits<double>::infinity() : 0.0;
 	return literal.front() == '-' ? -magnitude : magnitude;
 }
